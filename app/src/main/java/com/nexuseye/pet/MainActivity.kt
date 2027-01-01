@@ -38,7 +38,7 @@ class MainActivity : Activity() {
     private fun addGap(parent: LinearLayout, h: Int = 10) { parent.addView(View(this), LinearLayout.LayoutParams(1, dp(h))) }
     private fun startOverlay() {
         if (Settings.canDrawOverlays(this)) startService(Intent(this, PetOverlayService::class.java).setAction(PetOverlayService.ACTION_SHOW))
-        else status.text = "Разреши отображение поверх приложений, чтобы питомец появился."
+        else Toast.makeText(this, "Сначала разреши отображение поверх приложений.", Toast.LENGTH_LONG).show()
     }
     private fun base(title: String, subtitle: String): LinearLayout {
         root = LinearLayout(this).apply {
