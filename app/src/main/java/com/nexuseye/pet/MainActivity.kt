@@ -59,7 +59,7 @@ class MainActivity : Activity() {
         base("Привет. Я Нексус. ✦", "Твой маленький цифровой спутник. Давай познакомимся и настроим его вместе.")
         val c = card()
         c.gravity = Gravity.CENTER
-        c.addView(text(" /\_/\\", 38f, Color.rgb(0,235,230), true))
+        c.addView(text(" /\\_/\\\\", 38f, Color.rgb(0,235,230), true))
         c.addView(text("( •.• )", 28f, Color.WHITE, true))
         c.addView(text(" > ^ <", 20f, Color.rgb(255,70,190), true))
         addGap(c, 12)
@@ -115,7 +115,7 @@ class MainActivity : Activity() {
         base("Твой NEXUS", "Питомец, интеллект и быстрые настройки — в одном месте.")
         val pet = card()
         pet.gravity = Gravity.CENTER
-        pet.addView(text(" /\_/\\", 40f, Color.rgb(0,235,230), true))
+        pet.addView(text(" /\\_/\\\\", 40f, Color.rgb(0,235,230), true))
         pet.addView(text("( •ᴗ• )", 28f, Color.WHITE, true))
         pet.addView(text("Я рядом. Нажми, чтобы показать или спрятать меня.", 13f, Color.rgb(180,195,215)))
         root.addView(pet)
@@ -213,11 +213,11 @@ class MainActivity : Activity() {
             val prompt=input.text.toString().trim()
             if(prompt.isEmpty()) return@setOnClickListener
             input.setText("")
-            conversation.text += "\n\nТы: $prompt\n\nНексус думает…"
+            conversation.text = conversation.text.toString() + "\n\nТы: $prompt\n\nНексус думает…"
             send.isEnabled=false
             worker.execute {
                 val answer=try { AiConnection.chat(config,prompt) } catch(e:Exception) { "Ошибка: ${e.message ?: "не удалось связаться с API"}" }
-                runOnUiThread { conversation.text=conversation.text.substringBeforeLast("\n\nНексус думает…")+"\n\nНексус: $answer"; send.isEnabled=true }
+                runOnUiThread { conversation.text=conversation.text.toString().substringBeforeLast("\n\nНексус думает…")+"\n\nНексус: $answer"; send.isEnabled=true }
             }
         }
         root.addView(send)
