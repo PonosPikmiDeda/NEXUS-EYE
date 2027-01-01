@@ -57,7 +57,7 @@ class MainActivity:Activity(){
         )
         modules.forEach { (key, pair) ->
             val sw = Switch(this).apply {
-                text = pair.first + "\\n" + pair.second
+                text = pair.first + "\n" + pair.second
                 textSize = 14f
                 setTextColor(Color.WHITE)
                 isChecked = states[key] == true
@@ -71,6 +71,6 @@ class MainActivity:Activity(){
         }
         root.addView(button("Сменить настроение") { command(PetOverlayService.ACTION_MOOD) })
         root.addView(button("Сменить аксессуар") { command(PetOverlayService.ACTION_ACCESSORY) })
-\n        setContentView(root)
+        setContentView(root)
     }
 }
