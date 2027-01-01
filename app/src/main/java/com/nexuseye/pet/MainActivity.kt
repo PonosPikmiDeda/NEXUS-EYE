@@ -2,75 +2,250 @@ package com.nexuseye.pet
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.graphics.Color
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Switch
+import android.widget.*
+import java.util.concurrent.Executors
 
-class MainActivity:Activity(){
-    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
-    private lateinit var info:TextView
-    private fun command(action:String,extra:String?=null,value:Int=0){val i=Intent(this,PetOverlayService::class.java).setAction(action);if(extra!=null)i.putExtra(extra,value);startService(i)}
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
-        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;setPadding(dp(20),dp(26),dp(20),dp(26));setBackgroundColor(Color.rgb(8,8,18))}
-        val title=TextView(this).apply{text="NEXUS EYE  //  v1.0.0\n\nТвой неоновый питомец";textSize=23f;setTextColor(Color.WHITE);gravity=Gravity.CENTER}
-        info=TextView(this).apply{text="Выбирай скин или собирай собственный образ по частям.";textSize=14f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER;setPadding(0,dp(14),0,dp(16))}
-        fun button(label:String,action:()->Unit)=Button(this).apply{text=label;isAllCaps=false;setOnClickListener{action()};layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT).apply{bottomMargin=dp(5)}}
-        fun section(label:String){root.addView(TextView(this).apply{text=label;textSize=14f;setTextColor(Color.rgb(0,245,255));setPadding(0,dp(18),0,dp(8))})}
-        root.addView(title);root.addView(info)
-        root.addView(button("Разрешить поверх приложений"){if(!Settings.canDrawOverlays(this))startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))})
-        root.addView(button("Показать котика"){if(Settings.canDrawOverlays(this))command(PetOverlayService.ACTION_SHOW)else info.text="Сначала включи разрешение поверх приложений."})
-        root.addView(button("Скрыть котика"){command(PetOverlayService.ACTION_HIDE)})
-        root.addView(button("Думает / удивлён"){command(PetOverlayService.ACTION_TOGGLE_THINKING)})
-        section("ГОТОВЫЕ СКИНЫ")
-        PetTheme.presets.forEachIndexed{index,t->root.addView(button("✦  ${t.name}"){PetTheme.save(this,index);command(PetOverlayService.ACTION_SET_THEME,PetOverlayService.EXTRA_THEME,index);info.text="Активен скин: ${t.name}"})}
-        section("КОНСТРУКТОР — МЕНЯЙ ЧАСТИ ОТДЕЛЬНО")
-        listOf("outline" to "Контур","body" to "Окрас","eye" to "Глаза","accent" to "Акценты","bubble" to "Пузырь").forEach{(key,label)->root.addView(button("Сменить цвет: $label"){PetTheme.cyclePart(this,key);command(PetOverlayService.ACTION_REFRESH);info.text="$label: цвет изменён и сохранён"})}
-        root.addView(button("Сбросить кастомизацию"){PetTheme.save(this,0);command(PetOverlayService.ACTION_SET_THEME,PetOverlayService.EXTRA_THEME,0);info.text="Вернул Cyber cyan"})
-
-        section("МОДУЛИ NEXUS — ЛОКАЛЬНЫЕ ПЕРЕКЛЮЧАТЕЛИ")
-        val modules = listOf(
-            "live_reactions" to ("Живые реакции" to "Моргание и движение"),
-            "hologram" to ("Голограмма" to "Неоновое свечение"),
-            "radial_menu" to ("Круговое меню" to "Быстрые действия"),
-            "mood_system" to ("Настроение" to "Счастливый, сонный, любопытный, раздражённый"),
-            "mini_hud" to ("Mini-HUD" to "Локальные часы"),
-            "music_mode" to ("Музыка" to "Требует интеграции MediaSession — пока подготовительный переключатель"),
-            "teleportation" to ("Телепортация" to "Пока переключает режим меню; перемещение окна ещё требует доработки"),
-            "wardrobe" to ("Гардероб" to "Очки, наушники, маска, ошейник"),
-            "voice_personality" to ("Голосовая личность" to "Провайдер не подключён; микрофон не активируется"),
-            "digital_room" to ("Цифровая комната" to "Локальная рамка-сцена питомца")
-        )
-        val current = PetFeatures.load(this)
-        val states = mapOf(
-            "live_reactions" to current.liveReactions, "hologram" to current.hologram,
-            "radial_menu" to current.radialMenu, "mood_system" to current.moodSystem,
-            "mini_hud" to current.miniHud, "music_mode" to current.musicMode,
-            "teleportation" to current.teleportation, "wardrobe" to current.wardrobe,
-            "voice_personality" to current.voicePersonality, "digital_room" to current.digitalRoom
-        )
-        modules.forEach { (key, pair) ->
-            val sw = Switch(this).apply {
-                text = pair.first + "\n" + pair.second
-                textSize = 14f
-                setTextColor(Color.WHITE)
-                isChecked = states[key] == true
-                setPadding(dp(4), dp(7), dp(4), dp(7))
-                setOnCheckedChangeListener { _, checked ->
-                    PetFeatures.set(this@MainActivity, key, checked)
-                    command(PetOverlayService.ACTION_REFRESH)
-                }
-            }
-            root.addView(sw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        root.addView(button("Сменить настроение") { command(PetOverlayService.ACTION_MOOD) })
-        root.addView(button("Сменить аксессуар") { command(PetOverlayService.ACTION_ACCESSORY) })
-        setContentView(root)
+class MainActivity : Activity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var root: LinearLayout
+    private lateinit var status: TextView
+    private val prefs by lazy { getSharedPreferences("nexus_eye", MODE_PRIVATE) }
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun bg(color: Int, radius: Int = 18): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun text(value: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) =
+        TextView(this).apply { text = value; textSize = size; setTextColor(color); if (bold) setTypeface(null, Typeface.BOLD) }
+    private fun button(label: String, action: () -> Unit, primary: Boolean = false) = TextView(this).apply {
+        text = label; textSize = 15f; gravity = Gravity.CENTER; setTextColor(if (primary) Color.rgb(8,12,24) else Color.WHITE)
+        setTypeface(null, Typeface.BOLD); setPadding(dp(16), dp(15), dp(16), dp(15))
+        background = bg(if (primary) Color.rgb(0,235,230) else Color.rgb(31,35,55), 15)
+        isClickable = true; isFocusable = true; setOnClickListener { action() }
     }
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(dp(17), dp(16), dp(17), dp(16))
+        background = bg(Color.rgb(20,24,42), 20)
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+    }
+    private fun addGap(parent: LinearLayout, h: Int = 10) { parent.addView(View(this), LinearLayout.LayoutParams(1, dp(h))) }
+    private fun startOverlay() {
+        if (Settings.canDrawOverlays(this)) startService(Intent(this, PetOverlayService::class.java).setAction(PetOverlayService.ACTION_SHOW))
+        else status.text = "Разреши отображение поверх приложений, чтобы питомец появился."
+    }
+    private fun base(title: String, subtitle: String): LinearLayout {
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(18), dp(18), dp(22))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(7,10,23), Color.rgb(20,12,42), Color.rgb(8,19,34)))
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
+        setContentView(scroll)
+        root.addView(text("N E X U S   E Y E", 12f, Color.rgb(0,235,230), true))
+        addGap(root, 12)
+        root.addView(text(title, 28f, Color.WHITE, true))
+        addGap(root, 6)
+        root.addView(text(subtitle, 14f, Color.rgb(177,190,211)))
+        addGap(root, 20)
+        return root
+    }
+    private fun showWelcome() {
+        base("Привет. Я Нексус. ✦", "Твой маленький цифровой спутник. Давай познакомимся и настроим его вместе.")
+        val c = card()
+        c.gravity = Gravity.CENTER
+        c.addView(text(" /\_/\\", 38f, Color.rgb(0,235,230), true))
+        c.addView(text("( •.• )", 28f, Color.WHITE, true))
+        c.addView(text(" > ^ <", 20f, Color.rgb(255,70,190), true))
+        addGap(c, 12)
+        c.addView(text("Я могу жить поверх приложений, менять настроение и помогать через подключённый ИИ.", 14f, Color.rgb(205,214,232)))
+        root.addView(c)
+        root.addView(button("Начать настройку  →", { showSetup(0) }, true))
+        addGap(root, 8)
+        root.addView(text("Никакого скрытого прослушивания. Микрофон включается только по твоей команде.", 12f, Color.rgb(145,160,185)))
+    }
+    private fun showSetup(step: Int) {
+        when (step) {
+            0 -> {
+                base("Сначала — питомец", "Выбери, где и как он будет появляться.")
+                val c = card()
+                c.addView(text("🐈  Живой неоновый кот", 20f, Color.WHITE, true))
+                addGap(c, 8)
+                c.addView(text("Его можно будет перетаскивать, он будет моргать, реагировать на касания и показывать эмоции.", 14f, Color.rgb(190,201,220)))
+                root.addView(c)
+                root.addView(button("Дальше", { showSetup(1) }, true))
+            }
+            1 -> {
+                base("Разрешение для питомца", "Android просит включить его отдельно — это системное ограничение.")
+                val c = card()
+                c.addView(text("Отображение поверх приложений", 18f, Color.WHITE, true))
+                addGap(c, 6)
+                c.addView(text("Нужно, чтобы котик был виден, когда ты пользуешься другими приложениями. Разрешение можно отозвать в настройках Android.", 14f, Color.rgb(190,201,220)))
+                root.addView(c)
+                root.addView(button("Открыть разрешение", {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                }, true))
+                addGap(root, 8)
+                root.addView(button("Я уже разрешил — дальше", { showSetup(2) }))
+                addGap(root, 8)
+                root.addView(button("Пропустить пока", { showSetup(2) }))
+            }
+            else -> {
+                base("Выберем интеллект", "Подключение ИИ необязательно. Можно сначала пожить с питомцем.")
+                val c = card()
+                c.addView(text("🧠  Подключи своего ИИ", 19f, Color.WHITE, true))
+                addGap(c, 7)
+                c.addView(text("OpenAI, OpenRouter (Qwen, Kimi и сотни моделей), Groq или свой OpenAI-совместимый сервер. Для API обычно нужен собственный ключ; платные запросы оплачиваются провайдеру отдельно.", 14f, Color.rgb(190,201,220)))
+                root.addView(c)
+                root.addView(button("Настроить ИИ", { showProviders() }, true))
+                addGap(root, 8)
+                root.addView(button("Пока без ИИ — показать питомца", {
+                    prefs.edit().putBoolean("onboarding_complete", true).apply()
+                    showHome(); startOverlay()
+                }))
+            }
+        }
+    }
+    private fun showHome() {
+        base("Твой NEXUS", "Питомец, интеллект и быстрые настройки — в одном месте.")
+        val pet = card()
+        pet.gravity = Gravity.CENTER
+        pet.addView(text(" /\_/\\", 40f, Color.rgb(0,235,230), true))
+        pet.addView(text("( •ᴗ• )", 28f, Color.WHITE, true))
+        pet.addView(text("Я рядом. Нажми, чтобы показать или спрятать меня.", 13f, Color.rgb(180,195,215)))
+        root.addView(pet)
+        val overlay = card()
+        overlay.addView(text("ПИТОМЕЦ", 12f, Color.rgb(0,235,230), true))
+        addGap(overlay, 8)
+        overlay.addView(button("Показать питомца", { startOverlay() }, true))
+        addGap(overlay, 7)
+        overlay.addView(button("Скрыть питомца", { startService(Intent(this, PetOverlayService::class.java).setAction(PetOverlayService.ACTION_HIDE)) }))
+        addGap(overlay, 7)
+        overlay.addView(button("Настроить внешний вид", { showAppearance() }))
+        root.addView(overlay)
+        val ai = card()
+        ai.addView(text("ИИ-ПОДКЛЮЧЕНИЕ", 12f, Color.rgb(255,80,190), true))
+        addGap(ai, 7)
+        val provider = AiConnection.read(this)
+        ai.addView(text(if (provider == null) "Провайдер пока не подключён" else "Выбран: ${provider.name} · ${provider.model}", 15f))
+        addGap(ai, 8)
+        ai.addView(button("Подключить / сменить ИИ", { showProviders() }, true))
+        addGap(ai, 7)
+        ai.addView(button("Открыть чат с ИИ", { showChat() }))
+        root.addView(ai)
+        val settings = card()
+        settings.addView(text("НАСТРОЙКИ NEXUS", 12f, Color.rgb(0,235,230), true))
+        addGap(settings, 8)
+        settings.addView(button("Модули и функции", { showModules() }))
+        addGap(settings, 7)
+        settings.addView(button("Разрешения Android", { showPermissions() }))
+        root.addView(settings)
+        root.addView(text("NEXUS EYE · ранняя сборка. Некоторые системные функции требуют отдельных разрешений и ещё проходят проверку на устройстве.", 11f, Color.rgb(135,150,175)))
+    }
+    private fun showProviders() {
+        base("Подключение ИИ", "Выбери провайдера. Ключ хранится локально в зашифрованном виде Android Keystore.")
+        val providers = listOf(
+            AiConnection.Provider("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini", "Официальный API OpenAI"),
+            AiConnection.Provider("OpenRouter · Qwen / Kimi / другие", "https://openrouter.ai/api/v1", "qwen/qwen3-8b", "Один ключ — много моделей разных разработчиков"),
+            AiConnection.Provider("Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "Быстрые модели с OpenAI-совместимым API"),
+            AiConnection.Provider("Свой сервер", "", "", "Любой OpenAI-совместимый endpoint")
+        )
+        providers.forEach { p ->
+            val c = card()
+            c.addView(text(p.name, 17f, Color.WHITE, true))
+            addGap(c, 5)
+            c.addView(text(p.description, 13f, Color.rgb(180,195,215)))
+            addGap(c, 8)
+            c.addView(button("Выбрать", { showProviderForm(p) }, true))
+            root.addView(c)
+        }
+        root.addView(button("← Назад", { showHome() }))
+    }
+    private fun showProviderForm(p: AiConnection.Provider) {
+        base("Настройка · ${p.name}", "Нужен API-ключ выбранного сервиса. Не отправляй его в чат и не публикуй.")
+        val endpoint = EditText(this).apply { setText(p.endpoint); hint = "API URL, например https://.../v1"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background = bg(Color.rgb(31,35,55)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
+        val model = EditText(this).apply { setText(p.model); hint = "Название модели"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background = bg(Color.rgb(31,35,55)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
+        val key = EditText(this).apply { hint = "API key"; inputType = 129; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background = bg(Color.rgb(31,35,55)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
+        listOf("API endpoint", "Модель", "Секретный API-ключ").forEachIndexed { i, label ->
+            root.addView(text(label, 13f, Color.rgb(0,235,230), true)); addGap(root,5)
+            root.addView(when(i){0->endpoint;1->model;else->key}, LinearLayout.LayoutParams(-1, dp(52)))
+            addGap(root,12)
+        }
+        val info = text("Ключ шифруется Android Keystore и остаётся на устройстве. API-запросы могут тарифицироваться провайдером.", 12f, Color.rgb(170,185,205))
+        root.addView(info)
+        addGap(root,16)
+        root.addView(button("Сохранить подключение", {
+            val e=endpoint.text.toString().trim().trimEnd('/')
+            val m=model.text.toString().trim()
+            val k=key.text.toString()
+            if(e.isBlank() || m.isBlank() || k.isBlank()) { info.text="Заполни endpoint, модель и API-ключ."; return@button }
+            try { AiConnection.save(this, AiConnection.Config(p.name,e,m,k)); showHome() }
+            catch(ex:Exception) { info.text="Не удалось безопасно сохранить ключ: ${ex.message}" }
+        }, true))
+        addGap(root,8)
+        root.addView(button("Отмена", { showProviders() }))
+    }
+    private fun showChat() {
+        base("NEXUS · AI chat", "Сообщения отправляются выбранному API-провайдеру.")
+        val config = AiConnection.read(this)
+        if(config == null) {
+            root.addView(text("Сначала подключи ИИ и добавь собственный API-ключ.", 15f, Color.WHITE))
+            addGap(root,12); root.addView(button("Подключить ИИ", { showProviders() }, true)); return
+        }
+        root.addView(text("Провайдер: ${config.name} · ${config.model}", 12f, Color.rgb(0,235,230)))
+        addGap(root,12)
+        val conversation = TextView(this).apply { text = "Нексус: Привет! О чём поговорим?"; textSize=15f; setTextColor(Color.WHITE); setPadding(dp(14),dp(14),dp(14),dp(14)); background=bg(Color.rgb(20,24,42)) }
+        root.addView(conversation, LinearLayout.LayoutParams(-1,-2))
+        addGap(root,12)
+        val input = EditText(this).apply { hint="Напиши сообщение..."; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background=bg(Color.rgb(31,35,55)); setPadding(dp(12),dp(10),dp(12),dp(10)) }
+        root.addView(input, LinearLayout.LayoutParams(-1,dp(54)))
+        addGap(root,8)
+        val send = button("Отправить", {}, true)
+        send.setOnClickListener {
+            val prompt=input.text.toString().trim()
+            if(prompt.isEmpty()) return@setOnClickListener
+            input.setText("")
+            conversation.text += "\n\nТы: $prompt\n\nНексус думает…"
+            send.isEnabled=false
+            worker.execute {
+                val answer=try { AiConnection.chat(config,prompt) } catch(e:Exception) { "Ошибка: ${e.message ?: "не удалось связаться с API"}" }
+                runOnUiThread { conversation.text=conversation.text.substringBeforeLast("\n\nНексус думает…")+"\n\nНексус: $answer"; send.isEnabled=true }
+            }
+        }
+        root.addView(send)
+        addGap(root,10)
+        root.addView(button("Сменить провайдера", { showProviders() }))
+        addGap(root,7)
+        root.addView(button("← На главную", { showHome() }))
+    }
+    private fun showAppearance() {
+        base("Внешний вид", "Настрой образ и реакции своего питомца.")
+        PetTheme.presets.forEachIndexed { i,t -> root.addView(button("✦  ${t.name}", { PetTheme.save(this,i); startService(Intent(this,PetOverlayService::class.java).setAction(PetOverlayService.ACTION_REFRESH)) })) ; addGap(root,6) }
+        root.addView(button("Сменить аксессуар", { startService(Intent(this,PetOverlayService::class.java).setAction(PetOverlayService.ACTION_ACCESSORY)) }))
+        addGap(root,8); root.addView(button("← Назад", { showHome() }))
+    }
+    private fun showModules() {
+        base("Модули", "Каждый модуль можно включать отдельно. Недоступные интеграции не выдаются за готовые.")
+        val current=PetFeatures.load(this)
+        val rows=listOf("live_reactions" to ("Живые реакции" to current.liveReactions),"hologram" to ("Голограмма" to current.hologram),"radial_menu" to ("Круговое меню" to current.radialMenu),"mood_system" to ("Настроение" to current.moodSystem),"mini_hud" to ("Mini-HUD · часы" to current.miniHud),"music_mode" to ("Музыка · MediaSession ещё не подключён" to current.musicMode),"teleportation" to ("Телепортация · требует доработки" to current.teleportation),"wardrobe" to ("Гардероб" to current.wardrobe),"voice_personality" to ("Голос · голосовой ввод ещё не подключён" to current.voicePersonality),"digital_room" to ("Цифровая комната · базовая сцена" to current.digitalRoom))
+        rows.forEach { (key,pair) -> val sw=Switch(this).apply { text=pair.first;setTextColor(Color.WHITE);isChecked=pair.second;setOnCheckedChangeListener { _,v -> PetFeatures.set(this@MainActivity,key,v);startService(Intent(this@MainActivity,PetOverlayService::class.java).setAction(PetOverlayService.ACTION_REFRESH)) } };root.addView(sw);addGap(root,7) }
+        root.addView(button("← Назад", { showHome() }))
+    }
+    private fun showPermissions() {
+        base("Разрешения", "Включай только те возможности, которые действительно нужны.")
+        root.addView(button("Отображение поверх приложений", { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName"))) }, true))
+        addGap(root,8);root.addView(button("Уведомления приложения", { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName)) }))
+        addGap(root,8);root.addView(button("← Назад", { showHome() }))
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if(!prefs.getBoolean("onboarding_complete",false)) showWelcome() else showHome()
+    }
+    override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
 }
