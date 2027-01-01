@@ -14,6 +14,8 @@ class PetOverlayService:Service() {
         const val ACTION_TOGGLE_THINKING="com.nexuseye.pet.TOGGLE_THINKING"
         const val ACTION_SET_THEME="com.nexuseye.pet.SET_THEME"
         const val ACTION_REFRESH="com.nexuseye.pet.REFRESH"
+        const val ACTION_MOOD="com.nexuseye.pet.MOOD"
+        const val ACTION_ACCESSORY="com.nexuseye.pet.ACCESSORY"
         const val EXTRA_THEME="theme_index"
     }
     private lateinit var wm:WindowManager
@@ -25,7 +27,9 @@ class PetOverlayService:Service() {
             ACTION_HIDE->removePet()
             ACTION_TOGGLE_THINKING->pet?.toggleThinking()
             ACTION_SET_THEME->{PetTheme.save(this,intent.getIntExtra(EXTRA_THEME,0));pet?.reloadTheme()}
-            ACTION_REFRESH->pet?.reloadTheme()
+            ACTION_REFRESH-> { pet?.reloadTheme(); pet?.reloadFeatures() }
+            ACTION_MOOD->pet?.cycleMood()
+            ACTION_ACCESSORY->pet?.cycleAccessory()
             else->showPet()
         }
         return START_NOT_STICKY
