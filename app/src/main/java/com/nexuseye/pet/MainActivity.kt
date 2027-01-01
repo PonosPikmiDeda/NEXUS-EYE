@@ -19,7 +19,7 @@ class MainActivity:Activity(){
     private fun command(action:String,extra:String?=null,value:Int=0){val i=Intent(this,PetOverlayService::class.java).setAction(action);if(extra!=null)i.putExtra(extra,value);startService(i)}
     override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState)
         val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;setPadding(dp(20),dp(26),dp(20),dp(26));setBackgroundColor(Color.rgb(8,8,18))}
-        val title=TextView(this).apply{text="NEXUS EYE  //  v0.3.0\n\nТвой неоновый питомец";textSize=23f;setTextColor(Color.WHITE);gravity=Gravity.CENTER}
+        val title=TextView(this).apply{text="NEXUS EYE  //  v1.0.0\n\nТвой неоновый питомец";textSize=23f;setTextColor(Color.WHITE);gravity=Gravity.CENTER}
         info=TextView(this).apply{text="Выбирай скин или собирай собственный образ по частям.";textSize=14f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER;setPadding(0,dp(14),0,dp(16))}
         fun button(label:String,action:()->Unit)=Button(this).apply{text=label;isAllCaps=false;setOnClickListener{action()};layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT).apply{bottomMargin=dp(5)}}
         fun section(label:String){root.addView(TextView(this).apply{text=label;textSize=14f;setTextColor(Color.rgb(0,245,255));setPadding(0,dp(18),0,dp(8))})}
