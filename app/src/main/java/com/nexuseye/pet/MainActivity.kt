@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Switch
 
 class MainActivity:Activity(){
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
@@ -32,6 +33,44 @@ class MainActivity:Activity(){
         section("КОНСТРУКТОР — МЕНЯЙ ЧАСТИ ОТДЕЛЬНО")
         listOf("outline" to "Контур","body" to "Окрас","eye" to "Глаза","accent" to "Акценты","bubble" to "Пузырь").forEach{(key,label)->root.addView(button("Сменить цвет: $label"){PetTheme.cyclePart(this,key);command(PetOverlayService.ACTION_REFRESH);info.text="$label: цвет изменён и сохранён"})}
         root.addView(button("Сбросить кастомизацию"){PetTheme.save(this,0);command(PetOverlayService.ACTION_SET_THEME,PetOverlayService.EXTRA_THEME,0);info.text="Вернул Cyber cyan"})
-        setContentView(root)
+
+        section("МОДУЛИ NEXUS — ЛОКАЛЬНЫЕ ПЕРЕКЛЮЧАТЕЛИ")
+        val modules = listOf(
+            "live_reactions" to ("Живые реакции" to "Моргание и движение"),
+            "hologram" to ("Голограмма" to "Неоновое свечение"),
+            "radial_menu" to ("Круговое меню" to "Быстрые действия"),
+            "mood_system" to ("Настроение" to "Счастливый, сонный, любопытный, раздражённый"),
+            "mini_hud" to ("Mini-HUD" to "Локальные часы"),
+            "music_mode" to ("Музыка" to "Требует интеграции MediaSession — пока подготовительный переключатель"),
+            "teleportation" to ("Телепортация" to "Пока переключает режим меню; перемещение окна ещё требует доработки"),
+            "wardrobe" to ("Гардероб" to "Очки, наушники, маска, ошейник"),
+            "voice_personality" to ("Голосовая личность" to "Провайдер не подключён; микрофон не активируется"),
+            "digital_room" to ("Цифровая комната" to "Локальная рамка-сцена питомца")
+        )
+        val current = PetFeatures.load(this)
+        val states = mapOf(
+            "live_reactions" to current.liveReactions, "hologram" to current.hologram,
+            "radial_menu" to current.radialMenu, "mood_system" to current.moodSystem,
+            "mini_hud" to current.miniHud, "music_mode" to current.musicMode,
+            "teleportation" to current.teleportation, "wardrobe" to current.wardrobe,
+            "voice_personality" to current.voicePersonality, "digital_room" to current.digitalRoom
+        )
+        modules.forEach { (key, pair) ->
+            val sw = Switch(this).apply {
+                text = pair.first + "\\n" + pair.second
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                isChecked = states[key] == true
+                setPadding(dp(4), dp(7), dp(4), dp(7))
+                setOnCheckedChangeListener { _, checked ->
+                    PetFeatures.set(this@MainActivity, key, checked)
+                    command(PetOverlayService.ACTION_REFRESH)
+                }
+            }
+            root.addView(sw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        root.addView(button("Сменить настроение") { command(PetOverlayService.ACTION_MOOD) })
+        root.addView(button("Сменить аксессуар") { command(PetOverlayService.ACTION_ACCESSORY) })
+\n        setContentView(root)
     }
 }
