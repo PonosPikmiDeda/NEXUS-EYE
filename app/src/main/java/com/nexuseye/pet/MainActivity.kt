@@ -17,7 +17,6 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var root: LinearLayout
-    private lateinit var status: TextView
     private val prefs by lazy { getSharedPreferences("nexus_eye", MODE_PRIVATE) }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun bg(color: Int, radius: Int = 18): GradientDrawable =
@@ -184,9 +183,12 @@ class MainActivity : Activity() {
             val e=endpoint.text.toString().trim().trimEnd('/')
             val m=model.text.toString().trim()
             val k=key.text.toString()
-            if(e.isBlank() || m.isBlank() || k.isBlank()) { info.text="Заполни endpoint, модель и API-ключ."; return@button }
-            try { AiConnection.save(this, AiConnection.Config(p.name,e,m,k)); showHome() }
-            catch(ex:Exception) { info.text="Не удалось безопасно сохранить ключ: ${ex.message}" }
+            if(e.isBlank() || m.isBlank() || k.isBlank()) {
+                info.text="Заполни endpoint, модель и API-ключ."
+            } else {
+                try { AiConnection.save(this, AiConnection.Config(p.name,e,m,k)); showHome() }
+                catch(ex:Exception) { info.text="Не удалось безопасно сохранить ключ: ${ex.message}" }
+            }
         }, true))
         addGap(root,8)
         root.addView(button("Отмена", { showProviders() }))
