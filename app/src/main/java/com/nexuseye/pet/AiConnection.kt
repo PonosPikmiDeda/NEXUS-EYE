@@ -30,14 +30,18 @@ object AiConnection {
         val packed=Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+"."+Base64.encodeToString(encrypted,Base64.NO_WRAP)
         context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(CONFIG,packed).apply()
     }
-    fun read(context:Context):Config? = try {
-        val packed=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString(CONFIG,null) ?: return null
-        val parts=packed.split(".")
-        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE,secretKey(),GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)))
-        val json=JSONObject(String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),Charsets.UTF_8))
-        Config(json.getString("name"),json.getString("endpoint"),json.getString("model"),json.getString("key"))
-    } catch(_:Exception) { null }
+    fun read(context:Context):Config? {
+        return try {
+            val packed=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString(CONFIG,null)
+                ?: return null
+            val parts=packed.split(".")
+            if(parts.size != 2) return null
+            val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE,secretKey(),GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)))
+            val json=JSONObject(String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),Charsets.UTF_8))
+            Config(json.getString("name"),json.getString("endpoint"),json.getString("model"),json.getString("key"))
+        } catch(_:Exception) { null }
+    }
 
     private fun secretKey():SecretKey {
         val store=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
