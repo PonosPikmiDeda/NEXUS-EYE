@@ -287,16 +287,18 @@ class MainActivity : Activity() {
 
         val status = text("Загружаю каталог моделей…", 13f, Color.rgb(170,185,205))
         root.addView(status)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(list)
         val models = mutableListOf<org.json.JSONObject>()
         val popularity=mutableMapOf<String,Long>(); val popularIds=mutableSetOf<String>()
         val compareSelected = linkedMapOf<String, org.json.JSONObject>()
         val rankingStatus=text("Для рейтинга нужен подключённый OpenRouter с API-ключом.",11f,Color.rgb(165,180,205)); root.addView(rankingStatus)
-        val compareButton=button("Сравнить выбранные модели (0/4)", { showComparison(compareSelected.values.toList()) }, true)
+        val compareButton=button("⚖  СРАВНИТЬ МОДЕЛИ  ·  0/4", { showComparison(compareSelected.values.toList()) }, true)
         root.addView(compareButton)
         addGap(root,6)
+        root.addView(text("Отметь галочкой минимум две модели ниже — они появятся в сравнении.",11f,Color.rgb(165,180,205)))
+        addGap(root,8)
         root.addView(button("Объяснение суффиксов и источники оценок", { showModelReferenceGuide() }))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(list)
 
         fun price(m: org.json.JSONObject, key: String): Double? =
             m.optJSONObject("pricing")?.optString(key)?.toDoubleOrNull()?.times(1_000_000.0)
