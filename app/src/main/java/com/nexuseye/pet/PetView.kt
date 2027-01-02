@@ -107,36 +107,69 @@ class PetView(context: Context, private val moveWindow: (Int, Int) -> Unit) : Vi
             canvas.drawCircle(cx-s*.17f + gaze, eyeY-s*.027f, s*.012f, fill)
             canvas.drawCircle(cx+s*.12f + gaze, eyeY-s*.027f, s*.012f, fill)
         }
-        stroke.color = theme.accent
-        stroke.strokeWidth = 2.5f
-        val mouth = Path().apply {
-            moveTo(cx-s*.08f, y+s*.17f)
-            when (mood) {
-                PetMood.HAPPY -> quadTo(cx, y+s*.29f, cx+s*.08f, y+s*.17f)
-                PetMood.SLEEPY -> lineTo(cx+s*.08f, y+s*.17f)
-                PetMood.IRRITATED -> quadTo(cx, y+s*.10f, cx+s*.08f, y+s*.17f)
-                PetMood.CURIOUS -> quadTo(cx, y+s*.27f, cx+s*.08f, y+s*.17f)
-            }
-        }
-        canvas.drawPath(mouth, stroke)
-        // Tiny nose, muzzle curves and whiskers make the face more readable at overlay size.
+        // Layered muzzle: soft cheek pads, philtrum, expressive mouth and curved whiskers.
         fill.color = theme.accent
+        fill.alpha = 34
+        canvas.drawOval(RectF(cx-s*.19f, y+s*.105f, cx-s*.015f, y+s*.235f), fill)
+        canvas.drawOval(RectF(cx+s*.015f, y+s*.105f, cx+s*.19f, y+s*.235f), fill)
+        fill.alpha = 255
+
         val nose = Path().apply {
             moveTo(cx-s*.035f, y+s*.105f)
             quadTo(cx, y+s*.145f, cx+s*.035f, y+s*.105f)
             quadTo(cx, y+s*.16f, cx-s*.035f, y+s*.105f)
         }
+        fill.color = theme.accent
         canvas.drawPath(nose, fill)
         stroke.color = theme.outline
-        stroke.alpha = 185
-        stroke.strokeWidth = 1.5f
+        stroke.alpha = 210
+        stroke.strokeWidth = maxOf(1.2f, s*.008f)
+        canvas.drawLine(cx, y+s*.15f, cx, y+s*.195f, stroke)
+
+        val mouth = Path().apply {
+            moveTo(cx, y+s*.195f)
+            when (mood) {
+                PetMood.HAPPY -> {
+                    quadTo(cx-s*.045f, y+s*.27f, cx-s*.085f, y+s*.225f)
+                    moveTo(cx, y+s*.195f); quadTo(cx+s*.045f, y+s*.27f, cx+s*.085f, y+s*.225f)
+                }
+                PetMood.SLEEPY -> {
+                    moveTo(cx-s*.06f, y+s*.225f); quadTo(cx, y+s*.24f, cx+s*.06f, y+s*.225f)
+                }
+                PetMood.IRRITATED -> {
+                    moveTo(cx-s*.07f, y+s*.235f); lineTo(cx+s*.07f, y+s*.235f)
+                }
+                PetMood.CURIOUS -> {
+                    moveTo(cx-s*.045f, y+s*.225f); quadTo(cx, y+s*.29f, cx+s*.045f, y+s*.225f)
+                }
+            }
+        }
+        stroke.color = theme.accent
+        stroke.strokeWidth = maxOf(1.8f, s*.012f)
+        stroke.strokeCap = Paint.Cap.ROUND
+        canvas.drawPath(mouth, stroke)
+        if (mood == PetMood.HAPPY || mood == PetMood.CURIOUS) {
+            fill.color = android.graphics.Color.rgb(75, 20, 45)
+            canvas.drawOval(RectF(cx-s*.027f, y+s*.235f, cx+s*.027f, y+s*.275f), fill)
+            fill.color = android.graphics.Color.rgb(255, 115, 155)
+            canvas.drawOval(RectF(cx-s*.018f, y+s*.258f, cx+s*.018f, y+s*.275f), fill)
+        }
+        stroke.color = theme.outline
+        stroke.alpha = 190
+        stroke.strokeWidth = maxOf(1f, s*.0055f)
         for (side in listOf(-1f, 1f)) {
-            val startX = cx + side*s*.19f
-            val endX = cx + side*s*.34f
-            canvas.drawLine(startX, y+s*.12f, endX, y+s*.09f, stroke)
-            canvas.drawLine(startX, y+s*.16f, endX, y+s*.18f, stroke)
+            for (i in 0..2) {
+                val sy = y+s*(.145f+i*.035f)
+                val whisker = Path().apply {
+                    moveTo(cx+side*s*.16f, sy)
+                    quadTo(cx+side*s*.255f, sy-s*.035f+i*s*.018f, cx+side*s*(.37f+i*.012f), sy-s*.055f+i*s*.052f)
+                }
+                canvas.drawPath(whisker, stroke)
+            }
         }
         stroke.alpha = 255
+        stroke.strokeCap = Paint.Cap.BUTT
+
         // Fine fur strokes along cheeks and chest.
         stroke.color = theme.outline
         stroke.alpha = 150
