@@ -54,6 +54,16 @@ object AiConnection {
     }
 
     fun chat(config:Config,prompt:String):String {
+        // Enforce FREE ONLY again at request time, including configurations saved by older builds.
+        when {
+            config.name.startsWith("OpenRouter") &&
+                config.model != "openrouter/free" && !config.model.endsWith(":free") ->
+                throw IllegalStateException("FREE ONLY blocked this OpenRouter model. Choose openrouter/free or a :free model.")
+            config.name.startsWith("Groq") && config.model != "openai/gpt-oss-20b" ->
+                throw IllegalStateException("FREE ONLY blocked this Groq model. Only the approved free-plan model is allowed in this build.")
+            !config.name.startsWith("OpenRouter") && !config.name.startsWith("Groq") ->
+                throw IllegalStateException("FREE ONLY: this provider is disabled.")
+        }
         val url=URL(config.endpoint.trimEnd('/')+"/chat/completions")
         val connection=url.openConnection() as HttpURLConnection
         connection.requestMethod="POST"
