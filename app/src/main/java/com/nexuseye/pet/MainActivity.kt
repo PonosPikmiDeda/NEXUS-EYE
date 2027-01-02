@@ -231,13 +231,11 @@ class MainActivity : Activity() {
         addGap(filters, 5); filters.addView(freeOnly)
         filters.addView(text("Тип возможностей", 12f, Color.rgb(190,205,225), true))
         val modality = Spinner(this)
-        val modalityOptions = listOf("Любые", "Текст", "Изображения", "Аудио", "Видео")
-        modality.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modalityOptions)
+        modality.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Любые", "Текст", "Изображения", "Аудио", "Видео"))
         filters.addView(modality, LinearLayout.LayoutParams(-1, dp(48)))
         filters.addView(text("Сортировка", 12f, Color.rgb(190,205,225), true))
         val sort = Spinner(this)
-        val sortOptions = listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст")
-        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, sortOptions)
+        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст"))
         filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
         root.addView(filters)
         addGap(root, 8)
@@ -248,12 +246,23 @@ class MainActivity : Activity() {
         explain.addView(text(
             "• Вход — цена за токены твоего сообщения и переданного контекста.\n" +
             "• Выход — цена за токены ответа модели.\n" +
-            "• Контекст — сколько токенов модель может учитывать в одном запросе; это не память навсегда.\n" +
+            "• Контекст — объём текста, который модель учитывает за один запрос; это не память навсегда.\n" +
             "• Ввод/вывод — поддерживаемые форматы: текст, изображения, аудио или видео.\n" +
-            "• Бесплатно — нулевая цена в каталоге; у провайдера всё равно могут быть лимиты.\n" +
-            "• ID модели — техническое имя, которое отправляется API.",
+            "• Бесплатно — нулевая цена модели; лимиты провайдера всё равно действуют.\n" +
+            "• ID — техническое имя модели для API.",
             12f, Color.rgb(175,190,212)))
         root.addView(explain)
+        addGap(root, 8)
+        val limits = card()
+        limits.addView(text("Лимиты OpenRouter", 14f, Color.WHITE, true))
+        addGap(limits, 4)
+        limits.addView(text(
+            "Для бесплатных вариантов с окончанием :free сейчас действует общий лимит 20 запросов в минуту и 50 в день. Дневной лимит может быть 1 000 после покупки кредитов на сумму от $10. Это лимит аккаунта, а не конкретной модели. У отдельных моделей и провайдеров могут быть дополнительные ограничения. Платные модели обычно ограничиваются правилами провайдера и балансом/бюджетом аккаунта. Точные актуальные цифры смотри в официальной документации.",
+            11f, Color.rgb(175,190,212)))
+        limits.addView(button("Официально: лимиты и ошибки 402/429", {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openrouter.ai/docs/api_reference/limits")))
+        }))
+        root.addView(limits)
 
         val status = text("Загружаю каталог моделей…", 13f, Color.rgb(170,185,205))
         root.addView(status)
@@ -263,6 +272,82 @@ class MainActivity : Activity() {
 
         fun price(m: org.json.JSONObject, key: String): Double? =
             m.optJSONObject("pricing")?.optString(key)?.toDoubleOrNull()?.times(1_000_000.0)
+        fun money(v: Double?): String = if (v == null) "нет данных" else String.format(java.util.Locale.US, "%.4f $", v)
+        fun arrayText(obj: org.json.JSONObject?, key: String): String =
+            obj?.optJSONArray(key)?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: "не указано"
+
+        fun showModelDetails(m: org.json.JSONObject) {
+            val id = m.optString("id")
+            val name = m.optString("name", id)
+            val description = m.optString("description", "").ifBlank { "Поставщик не добавил описание этой модели в каталог." }
+            val arch = m.optJSONObject("architecture")
+            val input = arrayText(arch, "input_modalities")
+            val output = arrayText(arch, "output_modalities")
+            val context = m.optLong("context_length", 0L)
+            val top = m.optJSONObject("top_provider")
+            val maxOutputTokens = top?.optLong("max_completion_tokens", 0L) ?: 0L
+            val requestLimits = m.optJSONObject("per_request_limits")
+            val supported = m.optJSONArray("supported_parameters")
+            val toolSupport = supported?.toString()?.contains("tools") == true
+            val free = (price(m,"prompt") ?: -1.0) == 0.0 && (price(m,"completion") ?: -1.0) == 0.0
+            val pros = mutableListOf<String>()
+            val cons = mutableListOf<String>()
+            if (context >= 128000L) pros.add("Большой контекст: до ${String.format(java.util.Locale.US, "%,d", context)} токенов по каталогу.")
+            if (input.contains("image")) pros.add("Принимает изображения.")
+            if (input.contains("audio") || output.contains("audio")) pros.add("Есть поддержка аудио.")
+            if (input.contains("video") || output.contains("video")) pros.add("Есть поддержка видео.")
+            if (toolSupport) pros.add("В каталоге заявлена поддержка вызова инструментов.")
+            if (free) pros.add("Нулевая цена входа и выхода в каталоге.")
+            if (pros.isEmpty()) pros.add("Подходит для тестирования текстовых запросов; проверь качество на своих задачах.")
+            if (context in 1L..32000L) cons.add("Контекст сравнительно небольшой: ${context} токенов.")
+            if (!input.contains("image")) cons.add("Приём изображений не заявлен.")
+            if (!toolSupport) cons.add("Поддержка tools/function calling не указана.")
+            if (!free && (price(m,"prompt") != null || price(m,"completion") != null)) cons.add("Модель платная: стоимость зависит от длины запроса и ответа.")
+            if (requestLimits == null) cons.add("Точные лимиты запросов для этой модели не раскрыты в общей карточке каталога.")
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(20),dp(16),dp(20),dp(12))
+                background = bg(Color.rgb(14,18,34),18)
+            }
+            details.addView(text(name,20f,Color.WHITE,true)); addGap(details,3)
+            details.addView(text(id,11f,Color.rgb(0,235,230))); addGap(details,10)
+            details.addView(text("Описание",14f,Color.WHITE,true)); addGap(details,3)
+            details.addView(text(description,13f,Color.rgb(205,214,232))); addGap(details,10)
+            details.addView(text("Сильные стороны по данным каталога",14f,Color.rgb(80,230,180),true))
+            pros.forEach { details.addView(text("＋ $it",12f,Color.rgb(190,220,210))) }
+            addGap(details,8)
+            details.addView(text("На что обратить внимание",14f,Color.rgb(255,190,110),true))
+            cons.forEach { details.addView(text("− $it",12f,Color.rgb(220,205,185))) }
+            addGap(details,10)
+            details.addView(text("Характеристики и ограничения",14f,Color.WHITE,true)); addGap(details,4)
+            details.addView(text(
+                "Цена входа: ${money(price(m,"prompt"))} / 1M токенов\n" +
+                "Цена выхода: ${money(price(m,"completion"))} / 1M токенов\n" +
+                "Контекст: ${if(context>0) String.format(java.util.Locale.US, "%,d",context) else "не указан"}\n" +
+                "Максимум выходных токенов у провайдера: ${if(maxOutputTokens>0) String.format(java.util.Locale.US, "%,d",maxOutputTokens) else "не указан"}\n" +
+                "Ввод: $input\nВывод: $output\n" +
+                "Инструменты: ${if(toolSupport) "поддержка заявлена" else "не указано"}\n" +
+                "Ограничения на запрос: ${requestLimits?.toString() ?: "не опубликованы в каталоге"}\n" +
+                "Бесплатная модель: ${if(free) "да, но есть квоты и лимиты" else "нет"}",
+                12f,Color.rgb(175,190,212)))
+            addGap(details,10)
+            details.addView(button("Подробная страница модели ↗", {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openrouter.ai/$id")))
+            }))
+            addGap(details,6)
+            details.addView(button("Документация по лимитам ↗", {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openrouter.ai/docs/api_reference/limits")))
+            }))
+            addGap(details,6)
+            details.addView(button("Выбрать эту модель", {
+                val descriptionText = "$name · вход ${money(price(m,"prompt"))} / 1M · выход ${money(price(m,"completion"))} / 1M"
+                dialog.dismiss()
+                showProviderForm(AiConnection.Provider("OpenRouter", "https://openrouter.ai/api/v1", id, descriptionText))
+            }, true))
+            val scroll = ScrollView(this).apply { addView(details) }
+            val dialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton("Закрыть", null).create()
+            dialog.show()
+        }
 
         fun render() {
             list.removeAllViews()
@@ -270,63 +355,49 @@ class MainActivity : Activity() {
             val inputLimit = maxInput.text.toString().toDoubleOrNull()
             val outputLimit = maxOutput.text.toString().toDoubleOrNull()
             val contextLimit = minContext.text.toString().toLongOrNull() ?: 0L
-            val wanted = when (modality.selectedItemPosition) {
-                1 -> "text"; 2 -> "image"; 3 -> "audio"; 4 -> "video"; else -> ""
-            }
+            val wanted = when (modality.selectedItemPosition) { 1 -> "text"; 2 -> "image"; 3 -> "audio"; 4 -> "video"; else -> "" }
             val filtered = models.filter { m ->
                 val arch = m.optJSONObject("architecture")
                 val inputs = arch?.optJSONArray("input_modalities")
                 val outputs = arch?.optJSONArray("output_modalities")
-                val searchable = (m.optString("name") + " " + m.optString("id") + " " +
-                    m.optString("description") + " " + inputs.toString() + " " + outputs.toString()).lowercase()
+                val searchable = (m.optString("name") + " " + m.optString("id") + " " + m.optString("description") + " " + inputs.toString() + " " + outputs.toString()).lowercase()
                 val inPrice = price(m, "prompt")
                 val outPrice = price(m, "completion")
                 val isFree = (inPrice ?: -1.0) == 0.0 && (outPrice ?: -1.0) == 0.0
-                val hasMode = wanted.isEmpty() || (inputs?.toString()?.contains(wanted) == true) ||
-                    (outputs?.toString()?.contains(wanted) == true)
+                val hasMode = wanted.isEmpty() || inputs?.toString()?.contains(wanted) == true || outputs?.toString()?.contains(wanted) == true
                 searchable.contains(q) && hasMode &&
                     (inputLimit == null || (inPrice != null && inPrice <= inputLimit)) &&
                     (outputLimit == null || (outPrice != null && outPrice <= outputLimit)) &&
-                    (contextLimit <= 0L || m.optLong("context_length", 0L) >= contextLimit) &&
+                    (contextLimit <= 0L || m.optLong("context_length",0L) >= contextLimit) &&
                     (!freeOnly.isChecked || isFree)
             }.toMutableList()
-
-            when (sort.selectedItemPosition) {
-                1 -> filtered.sortBy { price(it, "prompt") ?: Double.MAX_VALUE }
-                2 -> filtered.sortBy { price(it, "completion") ?: Double.MAX_VALUE }
-                3 -> filtered.sortByDescending { it.optLong("context_length", 0L) }
+            when(sort.selectedItemPosition) {
+                1 -> filtered.sortBy { price(it,"prompt") ?: Double.MAX_VALUE }
+                2 -> filtered.sortBy { price(it,"completion") ?: Double.MAX_VALUE }
+                3 -> filtered.sortByDescending { it.optLong("context_length",0L) }
                 else -> filtered.sortBy { it.optString("name").lowercase() }
             }
             status.text = "Найдено: ${filtered.size} · В каталоге: ${models.size}"
             filtered.take(250).forEach { m ->
                 val id = m.optString("id")
-                val name = m.optString("name", id)
-                val inPrice = price(m, "prompt")
-                val outPrice = price(m, "completion")
-                fun money(v: Double?): String = if (v == null) "нет данных" else String.format(java.util.Locale.US, "%.4f $", v)
-                val context = m.optLong("context_length", 0L)
+                val name = m.optString("name",id)
+                val context = m.optLong("context_length",0L)
                 val arch = m.optJSONObject("architecture")
-                fun modes(key: String): String = arch?.optJSONArray(key)?.let { a ->
-                    (0 until a.length()).joinToString(", ") { a.optString(it) }
-                } ?: "не указано"
-                val supported = m.optJSONArray("supported_parameters")
-                val tools = supported?.toString()?.contains("tools") == true
+                val tools = m.optJSONArray("supported_parameters")?.toString()?.contains("tools") == true
                 val modelCard = card()
-                modelCard.addView(text(name, 16f, Color.WHITE, true))
-                addGap(modelCard, 3)
-                modelCard.addView(text(id, 11f, Color.rgb(0,235,230)))
-                addGap(modelCard, 6)
-                modelCard.addView(text("Вход: ${money(inPrice)} / 1M   ·   Выход: ${money(outPrice)} / 1M", 12f, Color.rgb(205,214,232)))
-                modelCard.addView(text("Контекст: ${if(context>0) String.format(java.util.Locale.US, "%,d", context) else "—"} · Ввод: ${modes("input_modalities")} · Вывод: ${modes("output_modalities")}", 11f, Color.rgb(165,180,205)))
-                modelCard.addView(text("Инструменты / function calling: ${if(tools) "заявлена поддержка" else "не указано"}", 11f, Color.rgb(165,180,205)))
-                addGap(modelCard, 8)
+                modelCard.addView(text(name,16f,Color.WHITE,true)); addGap(modelCard,3)
+                modelCard.addView(text(id,11f,Color.rgb(0,235,230))); addGap(modelCard,6)
+                modelCard.addView(text("Вход: ${money(price(m,"prompt"))} / 1M   ·   Выход: ${money(price(m,"completion"))} / 1M",12f,Color.rgb(205,214,232)))
+                modelCard.addView(text("Контекст: ${if(context>0) String.format(java.util.Locale.US,"%,d",context) else "—"} · Инструменты: ${if(tools) "да" else "не указано"}",11f,Color.rgb(165,180,205)))
+                addGap(modelCard,7)
+                modelCard.addView(button("Подробнее о модели", { showModelDetails(m) }))
                 modelCard.addView(button("Выбрать модель", {
-                    val description = "${name} · вход ${money(inPrice)} / 1M · выход ${money(outPrice)} / 1M"
-                    showProviderForm(AiConnection.Provider("OpenRouter", "https://openrouter.ai/api/v1", id, description))
-                }, true))
+                    val descriptionText = "$name · вход ${money(price(m,"prompt"))} / 1M · выход ${money(price(m,"completion"))} / 1M"
+                    showProviderForm(AiConnection.Provider("OpenRouter","https://openrouter.ai/api/v1",id,descriptionText))
+                },true))
                 list.addView(modelCard)
             }
-            if(filtered.size > 250) list.addView(text("Показаны первые 250 результатов. Уточни фильтры.",12f,Color.LTGRAY))
+            if(filtered.size>250) list.addView(text("Показаны первые 250 результатов. Уточни фильтры.",12f,Color.LTGRAY))
         }
 
         val watcher = object : android.text.TextWatcher {
@@ -335,7 +406,7 @@ class MainActivity : Activity() {
             override fun afterTextChanged(s: android.text.Editable?) {}
         }
         search.addTextChangedListener(watcher)
-        listOf(maxInput, maxOutput, minContext).forEach { it.addTextChangedListener(watcher) }
+        listOf(maxInput,maxOutput,minContext).forEach { it.addTextChangedListener(watcher) }
         freeOnly.setOnCheckedChangeListener { _, _ -> render() }
         modality.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
@@ -345,7 +416,6 @@ class MainActivity : Activity() {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
         }
-
         worker.execute {
             try {
                 val connection = java.net.URL("https://openrouter.ai/api/v1/models?output_modalities=all&limit=1000").openConnection() as java.net.HttpURLConnection
@@ -359,7 +429,7 @@ class MainActivity : Activity() {
                 runOnUiThread { status.text = "Не удалось загрузить каталог: ${ex.message}. Проверь интернет и повтори." }
             }
         }
-        addGap(root, 12)
+        addGap(root,12)
         root.addView(button("← Назад", { showProviders() }))
     }
         private fun showChat() {
