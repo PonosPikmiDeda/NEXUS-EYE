@@ -572,51 +572,121 @@ class MainActivity : Activity() {
     }
 
     private fun loadPopularity(periodIndex:Int, status:TextView, totals:MutableMap<String,Long>, ids:MutableSet<String>, models:List<org.json.JSONObject>, done:()->Unit) {
-        // Rankings are refreshed when the selected period changes. The endpoint exposes only the daily top 50.
         val cfg=AiConnection.read(this)
         if(cfg==null || !cfg.name.startsWith("OpenRouter") || cfg.key.isBlank()) {
-            status.text="Для рейтинга нужен подключённый OpenRouter с API-ключом."
+            status.text="Нужен действующий API-ключ OpenRouter. Открой «Подключить / сменить ИИ» и проверь подключение."
             done()
             return
         }
         synchronized(totals) { totals.clear(); ids.clear() }
+        status.text="Подключаюсь к OpenRouter Rankings…"
         worker.execute {
+            var conn:java.net.HttpURLConnection?=null
             try {
                 val utc=java.util.TimeZone.getTimeZone("UTC")
                 val fmt=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=utc}
-                val endCal=java.util.Calendar.getInstance(utc).apply{add(java.util.Calendar.DAY_OF_YEAR,-1)}
-                val endDate=endCal.time
+                val endDate=java.util.Calendar.getInstance(utc).apply{add(java.util.Calendar.DAY_OF_YEAR,-1)}.time
                 val startCal=java.util.Calendar.getInstance(utc)
                 val periodLabel:String
-                if(periodIndex==4){startCal.set(2025,java.util.Calendar.JANUARY,1,0,0,0);startCal.set(java.util.Calendar.MILLISECOND,0);periodLabel="за всё время (с 01.01.2025)"}
-                else{val days=intArrayOf(7,30,90,365)[periodIndex.coerceIn(0,3)];startCal.time=endDate;startCal.add(java.util.Calendar.DAY_OF_YEAR,-(days-1));periodLabel="$days дней"}
+                if(periodIndex==4) {
+                    startCal.set(2025,java.util.Calendar.JANUARY,1,0,0,0)
+                    startCal.set(java.util.Calendar.MILLISECOND,0)
+                    periodLabel="за всё время"
+                } else {
+                    val days=intArrayOf(7,30,90,365)[periodIndex.coerceIn(0,3)]
+                    startCal.time=endDate
+                    startCal.add(java.util.Calendar.DAY_OF_YEAR,-(days-1))
+                    periodLabel="за $days дней"
+                }
                 val startDate=startCal.time
                 val allTotals=mutableMapOf<String,Long>()
                 var cursor=java.util.Calendar.getInstance(utc).apply{time=startDate}
-                var failedCode=0
-                while(!cursor.time.after(endDate)){
+                var metaAsOf=""
+                while(!cursor.time.after(endDate)) {
                     val chunkStart=cursor.time
-                    val chunkEndCal=java.util.Calendar.getInstance(utc).apply{time=chunkStart;add(java.util.Calendar.DAY_OF_YEAR,365)}
-                    if(chunkEndCal.time.after(endDate))chunkEndCal.time=endDate
-                    val start=fmt.format(chunkStart);val end=fmt.format(chunkEndCal.time)
-                    val conn=java.net.URL("https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=$start&end_date=$end").openConnection() as java.net.HttpURLConnection
-                    conn.setRequestProperty("Authorization","Bearer ${cfg.key}");conn.connectTimeout=15000;conn.readTimeout=60000
-                    val code=conn.responseCode
-                    if(code !in 200..299){failedCode=code;conn.disconnect();break}
-                    val payload=org.json.JSONObject(conn.inputStream.bufferedReader().use{it.readText()})
-                    val rows=payload.optJSONArray("data")?:org.json.JSONArray()
-                    for(i in 0 until rows.length()){
-                        val row=rows.getJSONObject(i);val id=row.optString("model_permaslug").trim().lowercase()
-                        if(id.isNotBlank()&&id!="other")allTotals[id]=(allTotals[id]?:0L)+(row.optString("total_tokens").toLongOrNull()?:0L)
+                    val chunkEnd=java.util.Calendar.getInstance(utc).apply {
+                        time=chunkStart
+                        add(java.util.Calendar.DAY_OF_YEAR,365)
                     }
-                    conn.disconnect()
-                    cursor=java.util.Calendar.getInstance(utc).apply{time=chunkEndCal.time;add(java.util.Calendar.DAY_OF_YEAR,1)}
+                    if(chunkEnd.time.after(endDate)) chunkEnd.time=endDate
+                    val url="https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=${fmt.format(chunkStart)}&end_date=${fmt.format(chunkEnd.time)}"
+                    conn=(java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                        requestMethod="GET"
+                        connectTimeout=20000
+                        readTimeout=60000
+                        useCaches=false
+                        setRequestProperty("Authorization","Bearer ${cfg.key.trim()}")
+                        setRequestProperty("Accept","application/json")
+                        setRequestProperty("X-OpenRouter-Title","NEXSUS VISION")
+                    }
+                    val code=conn!!.responseCode
+                    val stream=if(code in 200..299) conn!!.inputStream else conn!!.errorStream
+                    val body=stream?.bufferedReader()?.use{it.readText()} ?: ""
+                    if(code !in 200..299) {
+                        val detail=try {
+                            val obj=org.json.JSONObject(body)
+                            obj.optJSONObject("error")?.optString("message")?.takeIf{!it.isNullOrBlank()}
+                                ?: obj.optString("message").takeIf{!it.isNullOrBlank()}
+                                ?: body.take(180)
+                        } catch(_:Exception) { body.take(180) }
+                        throw IllegalStateException("HTTP $code · ${detail.ifBlank{"OpenRouter отклонил запрос"}}")
+                    }
+                    val payload=org.json.JSONObject(body)
+                    val meta=payload.optJSONObject("meta")
+                    if(metaAsOf.isBlank()) metaAsOf=meta?.optString("as_of").orEmpty()
+                    val rows=payload.optJSONArray("data") ?: org.json.JSONArray()
+                    for(i in 0 until rows.length()) {
+                        val row=rows.optJSONObject(i) ?: continue
+                        val id=row.optString("model_permaslug").trim().lowercase()
+                        if(id.isNotBlank() && id!="other") {
+                            val raw=row.opt("total_tokens")
+                            val count=when(raw) {
+                                is Number -> raw.toLong()
+                                else -> raw?.toString()?.toLongOrNull() ?: 0L
+                            }
+                            if(count>0L) allTotals[id]=(allTotals[id] ?: 0L)+count
+                        }
+                    }
+                    conn!!.disconnect()
+                    conn=null
+                    cursor=java.util.Calendar.getInstance(utc).apply {
+                        time=chunkEnd.time
+                        add(java.util.Calendar.DAY_OF_YEAR,1)
+                    }
                 }
-                if(failedCode==0){
-                    synchronized(totals){totals.clear();ids.clear();allTotals.forEach{(id,value)->totals[id]=value;ids.add(id)}}
-                    status.post{status.text="OpenRouter Rankings · $periodLabel · ${allTotals.size} моделей с данными · до ${fmt.format(endDate)} UTC. Включены только ежедневные топ-50; токены показывают трафик, не качество.";done()}
-                }else status.post{status.text="Рейтинг недоступен: HTTP $failedCode. Старые данные не используются.";done()}
-            }catch(e:Exception){status.post{status.text="Ошибка рейтинга: ${e.message}";done()}}
+                val rankedModels=mutableMapOf<String,Long>()
+                fun norm(value:String)=value.trim().lowercase().removeSuffix("/")
+                for(model in models) {
+                    val id=norm(model.optString("id"))
+                    val canonical=norm(model.optString("canonical_slug"))
+                    val exact=allTotals[id] ?: allTotals[canonical]
+                    val best=exact ?: allTotals.entries.filter { (rankId,_) ->
+                        rankId.startsWith(id+"-") || (canonical.isNotBlank() && rankId.startsWith(canonical+"-"))
+                    }.sumOf { it.value }.takeIf { it>0L }
+                    if(id.isNotBlank() && best!=null && best>0L) rankedModels[id]=best
+                }
+                synchronized(totals) {
+                    totals.clear()
+                    ids.clear()
+                    rankedModels.forEach { (id,value) -> totals[id]=value; ids.add(id) }
+                }
+                val sourceDate=if(metaAsOf.isBlank()) fmt.format(endDate) else metaAsOf
+                status.post {
+                    status.text=if(rankedModels.isEmpty())
+                        "Рейтинг загружен, но совпадений с каталогом нет. Проверь обновление каталога моделей."
+                    else
+                        "Популярность: $periodLabel · найдено моделей: ${rankedModels.size} · данные OpenRouter на $sourceDate. В выборке ежедневный топ‑50, это объём токенов, не оценка качества."
+                    done()
+                }
+            } catch(e:Exception) {
+                val message=e.message ?: "Неизвестная ошибка"
+                status.post {
+                    status.text="Не удалось загрузить популярность: $message. Проверь ключ OpenRouter и попробуй ещё раз."
+                    done()
+                }
+            } finally {
+                conn?.disconnect()
+            }
         }
     }
 
