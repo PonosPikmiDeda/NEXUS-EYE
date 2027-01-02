@@ -16,14 +16,14 @@ import javax.crypto.spec.GCMParameterSpec
 
 object AiConnection {
     data class Provider(val name:String,val endpoint:String,val model:String,val description:String)
-    data class Config(val name:String,val endpoint:String,val model:String,val key:String)
+    data class Config(val name:String,val endpoint:String,val model:String,val key:String,val paidApproved:Boolean=false)
     private const val PREFS="nexus_ai"
     private const val CONFIG="encrypted_config"
     private const val KEY_ALIAS="nexus_eye_ai_key_v1"
 
     fun save(context:Context, config:Config) {
         val json=JSONObject().put("name",config.name).put("endpoint",config.endpoint)
-            .put("model",config.model).put("key",config.key).toString()
+            .put("model",config.model).put("key",config.key).put("paidApproved",config.paidApproved).toString()
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,secretKey())
         val encrypted=cipher.doFinal(json.toByteArray(Charsets.UTF_8))
@@ -39,7 +39,7 @@ object AiConnection {
             val cipher=Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE,secretKey(),GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)))
             val json=JSONObject(String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),Charsets.UTF_8))
-            Config(json.getString("name"),json.getString("endpoint"),json.getString("model"),json.getString("key"))
+            Config(json.getString("name"),json.getString("endpoint"),json.getString("model"),json.getString("key"),json.optBoolean("paidApproved",false))
         } catch(_:Exception) { null }
     }
 
@@ -54,15 +54,9 @@ object AiConnection {
     }
 
     fun chat(config:Config,prompt:String):String {
-        // Enforce FREE ONLY again at request time, including configurations saved by older builds.
-        when {
-            config.name.startsWith("OpenRouter") &&
-                config.model != "openrouter/free" && !config.model.endsWith(":free") ->
-                throw IllegalStateException("FREE ONLY blocked this OpenRouter model. Choose openrouter/free or a :free model.")
-            config.name.startsWith("Groq") && config.model != "openai/gpt-oss-20b" ->
-                throw IllegalStateException("FREE ONLY blocked this Groq model. Only the approved free-plan model is allowed in this build.")
-            !config.name.startsWith("OpenRouter") && !config.name.startsWith("Groq") ->
-                throw IllegalStateException("FREE ONLY: this provider is disabled.")
+        if (config.name.startsWith("OpenRouter") && config.model != "openrouter/free" &&
+            !config.model.endsWith(":free") && !config.paidApproved) {
+            throw IllegalStateException("Платная модель не подтверждена в настройках NEXUS.")
         }
         val url=URL(config.endpoint.trimEnd('/')+"/chat/completions")
         val connection=url.openConnection() as HttpURLConnection
