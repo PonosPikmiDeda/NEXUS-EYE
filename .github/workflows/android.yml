@@ -1,5 +1,5 @@
 name: Android Debug APK
-# Build requested after popularity filter update.
+# Build requested after dedicated popularity-period filter update.
 
 on:
   workflow_dispatch:
