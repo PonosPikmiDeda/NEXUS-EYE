@@ -276,6 +276,7 @@ class MainActivity : Activity() {
         fun arrayText(obj: org.json.JSONObject?, key: String): String =
             obj?.optJSONArray(key)?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: "не указано"
 
+        lateinit var modelDetailsDialog: AlertDialog
         fun showModelDetails(m: org.json.JSONObject) {
             val id = m.optString("id")
             val name = m.optString("name", id)
@@ -341,12 +342,12 @@ class MainActivity : Activity() {
             addGap(details,6)
             details.addView(button("Выбрать эту модель", {
                 val descriptionText = "$name · вход ${money(price(m,"prompt"))} / 1M · выход ${money(price(m,"completion"))} / 1M"
-                dialog.dismiss()
+                modelDetailsDialog.dismiss()
                 showProviderForm(AiConnection.Provider("OpenRouter", "https://openrouter.ai/api/v1", id, descriptionText))
             }, true))
             val scroll = ScrollView(this).apply { addView(details) }
-            val dialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton("Закрыть", null).create()
-            dialog.show()
+            modelDetailsDialog = AlertDialog.Builder(this).setView(scroll).setNegativeButton("Закрыть", null).create()
+            modelDetailsDialog.show()
         }
 
         fun render() {
