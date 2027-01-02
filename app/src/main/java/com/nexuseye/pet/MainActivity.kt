@@ -149,25 +149,17 @@ class MainActivity : Activity() {
         root.addView(text("NEXUS EYE · ранняя сборка. Некоторые системные функции требуют отдельных разрешений и ещё проходят проверку на устройстве.", 11f, Color.rgb(135,150,175)))
     }
     private fun showProviders() {
-        base("Подключение ИИ · Free + Premium", "Выбирай бесплатные и платные модели. Перед платной моделью будет подтверждение.")
-        val providers = listOf(
-            
-            AiConnection.Provider("OpenRouter · Free + Premium", "https://openrouter.ai/api/v1", "openrouter/free", "GPT, Claude, Gemini, Qwen, DeepSeek, Kimi, Mistral и другие модели"),
-            AiConnection.Provider("Groq · Free plan", "https://api.groq.com/openai/v1", "", "Укажи только модель, которая сейчас перечислена в Free Plan Limits твоего аккаунта"),
-            AiConnection.Provider("Свой сервер", "", "", "Любой OpenAI-совместимый endpoint")
-        )
-        providers.forEach { p ->
-            val c = card()
-            c.addView(text(p.name, 17f, Color.WHITE, true))
-            addGap(c, 5)
-            c.addView(text(p.description, 13f, Color.rgb(180,195,215)))
-            addGap(c, 8)
-            c.addView(button("Выбрать", { showProviderForm(p) }, true))
-            root.addView(c)
-        }
+        base("Каталог интеллекта", "Одна лента моделей: выбирай конкретную модель, смотри её возможности и стоимость.")
+        root.addView(button("Открыть полный каталог моделей", { showModelCatalog() }, true))
+        addGap(root, 9)
+        root.addView(button("Подключить свой OpenAI-совместимый сервер", {
+            showProviderForm(AiConnection.Provider("Свой сервер", "", "", "Собственный endpoint и модель"))
+        }))
+        addGap(root, 9)
         root.addView(button("← Назад", { showHome() }))
     }
-    private fun showProviderForm(p: AiConnection.Provider) {
+
+        private fun showProviderForm(p: AiConnection.Provider) {
         base("Настройка · ${p.name}", "Укажи ID модели из каталога. Проверь цену и лимиты перед запросами.")
         val endpoint = EditText(this).apply { setText(p.endpoint); hint = "API URL, например https://.../v1"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background = bg(Color.rgb(31,35,55)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
         val model = EditText(this).apply { setText(p.model); hint = "Название модели"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background = bg(Color.rgb(31,35,55)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
@@ -205,50 +197,85 @@ class MainActivity : Activity() {
         root.addView(button("Отмена", { showProviders() }))
     }
 
-    private fun showAiGuide() {
-        base("AI Center · модели и тарифы", "Три бесплатных направления: OpenRouter, Groq Free и локальный Qwen. Это инструкции, а не утверждение, что локальный движок уже встроен.")
-        fun link(label: String, url: String) {
-            root.addView(button(label, { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { Toast.makeText(this, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show() } }))
-            addGap(root, 7)
+    private fun showAiGuide() { showModelCatalog() }
+
+    private fun showModelCatalog() {
+        base("Все модели · OpenRouter", "Каждая модель отдельной карточкой. Цены и характеристики загружаются из каталога провайдера.")
+        val search = EditText(this).apply {
+            hint = "Поиск по названию, ID или провайдеру"
+            setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            background = bg(Color.rgb(31,35,55)); setPadding(dp(13),dp(12),dp(13),dp(12))
         }
-        val c = card()
-        c.addView(text("1 · OpenRouter", 18f, Color.WHITE, true))
-        addGap(c, 6)
-        c.addView(text("Основной онлайн-мозг. Используй openrouter/free или конкретную модель с суффиксом :free. Не добавляй платные fallback-модели и платные дополнения.", 14f, Color.rgb(190,201,220)))
-        root.addView(c)
-        link("Полный каталог моделей и цены", "https://openrouter.ai/models")
-        link("Инструкция Free Models Router", "https://openrouter.ai/docs/guides/routing/routers/free-router")
-        link("Инструкция :free и ограничения", "https://openrouter.ai/docs/guides/routing/model-variants/free")
-        link("Создать API-ключ", "https://openrouter.ai/keys")
-        val g = card()
-        g.addView(text("2 · Groq Free", 18f, Color.WHITE, true))
-        addGap(g, 6)
-        g.addView(text("Резервный онлайн-мозг. Оставайся на Free plan. Модель выбирай только после проверки списка Free Plan Limits своего аккаунта. При 429/ошибке переключаемся на локальный режим, не на платный тариф.", 14f, Color.rgb(190,201,220)))
-        root.addView(g)
-        link("Groq Quickstart", "https://console.groq.com/docs/quickstart")
-        link("Groq: модели", "https://console.groq.com/docs/models")
-        link("Groq: Free Plan Limits", "https://console.groq.com/docs/rate-limits")
-        link("Создать API-ключ Groq", "https://console.groq.com/keys")
-        val l = card()
-        l.addView(text("3 · Локальный Qwen", 18f, Color.WHITE, true))
-        addGap(l, 6)
-        l.addView(text("Установленное приложение Qwen не отдаёт автоматически свою модель NEXUS. Для настоящего офлайна потребуется GGUF-файл и встроенный llama.cpp runtime. Начнём с небольшой модели, проверим память и нагрев, затем выберем размер.", 14f, Color.rgb(190,201,220)))
-        root.addView(l)
-        link("Официальный Qwen3", "https://github.com/QwenLM/Qwen3")
-        link("Qwen GGUF + llama.cpp guide", "https://github.com/QwenLM/Qwen3/blob/main/docs/source/run_locally/llama.cpp.md")
-        link("Qwen3 0.6B model card", "https://huggingface.co/Qwen/Qwen3-0.6B")
-        link("llama.cpp Android instructions", "https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md")
-        link("llama.cpp Android build", "https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md")
-        link("Adreno OpenCL backend", "https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/OPENCL.md")
-        val warning = card()
-        warning.addView(text("Контроль расходов", 17f, Color.rgb(0,235,230), true))
-        addGap(warning, 6)
-        warning.addView(text("Подтверждение в приложении не ограничивает списания у провайдера. Проверь цены и установи лимиты расходов. Платёжные данные настраивай только с разрешения владельца аккаунта и взрослого. Если бесплатная квота закончилась — NEXUS должен перейти на локальную модель или сообщить, что она ещё не настроена.", 13f, Color.rgb(205,214,232)))
-        root.addView(warning)
-        root.addView(button("← Назад", { showHome() }))
+        root.addView(search, LinearLayout.LayoutParams(-1, dp(52)))
+        addGap(root, 10)
+        val status = text("Загружаю каталог моделей…", 13f, Color.rgb(170,185,205))
+        root.addView(status)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(list)
+        val models = mutableListOf<org.json.JSONObject>()
+        fun render(query: String = "") {
+            list.removeAllViews()
+            val q = query.trim().lowercase()
+            val filtered = models.filter {
+                (it.optString("name") + " " + it.optString("id") + " " +
+                    it.optJSONObject("architecture")?.optJSONArray("input_modalities").toString() + " " +
+                    it.optJSONObject("architecture")?.optJSONArray("output_modalities").toString()).lowercase().contains(q)
+            }
+            status.text = "Найдено: ${filtered.size} · Загружено: ${models.size}"
+            filtered.take(250).forEach { m ->
+                val id = m.optString("id")
+                val name = m.optString("name", id)
+                val pricing = m.optJSONObject("pricing")
+                fun perMillion(key: String): String {
+                    val raw = pricing?.optString(key, "") ?: ""
+                    val value = raw.toDoubleOrNull() ?: return "—"
+                    val amount = value * 1_000_000.0
+                    return if (amount == 0.0) "0 $" else String.format(java.util.Locale.US, "%.4f $", amount)
+                }
+                val context = m.optLong("context_length", 0L)
+                val arch = m.optJSONObject("architecture")
+                val inputModes = arch?.optJSONArray("input_modalities")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: "text"
+                val outputModes = arch?.optJSONArray("output_modalities")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: "text"
+                val card = card()
+                card.addView(text(name, 16f, Color.WHITE, true))
+                addGap(card, 4)
+                card.addView(text(id, 11f, Color.rgb(0,235,230)))
+                addGap(card, 6)
+                card.addView(text("Вход / 1 млн токенов: ${perMillion("prompt")}   ·   Выход: ${perMillion("completion")}", 12f, Color.rgb(205,214,232)))
+                card.addView(text("Контекст: ${if(context>0) String.format(java.util.Locale.US, "%,d", context) else "—"} · Ввод: $inputModes · Вывод: $outputModes", 11f, Color.rgb(165,180,205)))
+                addGap(card, 8)
+                card.addView(button("Выбрать эту модель", {
+                    val description = "${name} · вход ${perMillion("prompt")} / 1M · выход ${perMillion("completion")} / 1M"
+                    showProviderForm(AiConnection.Provider("OpenRouter", "https://openrouter.ai/api/v1", id, description))
+                }, true))
+                list.addView(card)
+            }
+            if(filtered.size>250) list.addView(text("Показаны первые 250 результатов. Уточни поиск, чтобы сузить список.",12f,Color.LTGRAY))
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render(s?.toString() ?: "") }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        worker.execute {
+            try {
+                val connection = java.net.URL("https://openrouter.ai/api/v1/models?output_modalities=all&limit=1000").openConnection() as java.net.HttpURLConnection
+                connection.connectTimeout = 20000; connection.readTimeout = 45000
+                val response = connection.inputStream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val data = org.json.JSONObject(response).optJSONArray("data") ?: org.json.JSONArray()
+                for(i in 0 until data.length()) models.add(data.getJSONObject(i))
+                models.sortBy { it.optString("name").lowercase() }
+                runOnUiThread { render(search.text.toString()) }
+            } catch(ex: Exception) {
+                runOnUiThread { status.text = "Не удалось загрузить каталог: ${ex.message}. Проверь интернет и повтори." }
+            }
+        }
+        addGap(root, 12)
+        root.addView(button("← Назад", { showProviders() }))
     }
 
-    private fun showChat() {
+        private fun showChat() {
         base("NEXUS · AI chat", "Сообщения отправляются выбранному API-провайдеру.")
         val config = AiConnection.read(this)
         if(config == null) {
