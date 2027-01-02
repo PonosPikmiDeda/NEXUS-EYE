@@ -65,3 +65,5 @@ jobs:
           retention-days: 14
 
 # Rebuild after standalone rankings key and information catalog changes.
+
+# Rebuild after Kotlin callback fix.
