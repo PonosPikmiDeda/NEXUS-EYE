@@ -148,11 +148,11 @@ class MainActivity : Activity() {
         root.addView(text("NEXUS EYE · ранняя сборка. Некоторые системные функции требуют отдельных разрешений и ещё проходят проверку на устройстве.", 11f, Color.rgb(135,150,175)))
     }
     private fun showProviders() {
-        base("Подключение ИИ", "Выбери провайдера. Ключ хранится локально в зашифрованном виде Android Keystore.")
+        base("Подключение ИИ · FREE ONLY", "Платные варианты не предлагаем. OpenRouter использует openrouter/free; Groq — только модель из Free Plan Limits.")
         val providers = listOf(
-            AiConnection.Provider("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini", "Официальный API OpenAI"),
-            AiConnection.Provider("OpenRouter · Qwen / Kimi / другие", "https://openrouter.ai/api/v1", "qwen/qwen3-8b", "Один ключ — много моделей разных разработчиков"),
-            AiConnection.Provider("Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "Быстрые модели с OpenAI-совместимым API"),
+            
+            AiConnection.Provider("OpenRouter · FREE ONLY", "https://openrouter.ai/api/v1", "openrouter/free", "Маршрутизатор, выбирающий только доступные бесплатные модели"),
+            AiConnection.Provider("Groq · Free plan", "https://api.groq.com/openai/v1", "", "Укажи только модель, которая сейчас перечислена в Free Plan Limits твоего аккаунта"),
             AiConnection.Provider("Свой сервер", "", "", "Любой OpenAI-совместимый endpoint")
         )
         providers.forEach { p ->
@@ -167,7 +167,7 @@ class MainActivity : Activity() {
         root.addView(button("← Назад", { showHome() }))
     }
     private fun showProviderForm(p: AiConnection.Provider) {
-        base("Настройка · ${p.name}", "Нужен API-ключ выбранного сервиса. Не отправляй его в чат и не публикуй.")
+        base("Настройка · ${p.name}", "Используй только бесплатный тариф. Не добавляй оплату, кредиты или платные fallback-модели.")
         val endpoint = EditText(this).apply { setText(p.endpoint); hint = "API URL, например https://.../v1"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background = bg(Color.rgb(31,35,55)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
         val model = EditText(this).apply { setText(p.model); hint = "Название модели"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background = bg(Color.rgb(31,35,55)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
         val key = EditText(this).apply { hint = "API key"; inputType = 129; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); background = bg(Color.rgb(31,35,55)); setPadding(dp(12),dp(12),dp(12),dp(12)) }
@@ -176,7 +176,7 @@ class MainActivity : Activity() {
             root.addView(when(i){0->endpoint;1->model;else->key}, LinearLayout.LayoutParams(-1, dp(52)))
             addGap(root,12)
         }
-        val info = text("Ключ шифруется Android Keystore и остаётся на устройстве. API-запросы могут тарифицироваться провайдером.", 12f, Color.rgb(170,185,205))
+        val info = text("Ключ шифруется Android Keystore. OpenRouter: только openrouter/free или ID с :free. Groq: только модель из Free Plan Limits. Не включай платные дополнения и не добавляй оплату.", 12f, Color.rgb(170,185,205))
         root.addView(info)
         addGap(root,16)
         root.addView(button("Сохранить подключение", {
@@ -193,6 +193,50 @@ class MainActivity : Activity() {
         addGap(root,8)
         root.addView(button("Отмена", { showProviders() }))
     }
+
+    private fun showAiGuide() {
+        base("AI Center · FREE ONLY", "Три бесплатных направления: OpenRouter, Groq Free и локальный Qwen. Это инструкции, а не утверждение, что локальный движок уже встроен.")
+        fun link(label: String, url: String) {
+            root.addView(button(label, { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { Toast.makeText(this, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show() } }))
+            addGap(root, 7)
+        }
+        val c = card()
+        c.addView(text("1 · OpenRouter", 18f, Color.WHITE, true))
+        addGap(c, 6)
+        c.addView(text("Основной онлайн-мозг. Используй openrouter/free или конкретную модель с суффиксом :free. Не добавляй платные fallback-модели и платные дополнения.", 14f, Color.rgb(190,201,220)))
+        root.addView(c)
+        link("Открыть каталог бесплатных моделей", "https://openrouter.ai/collections/free-models")
+        link("Инструкция Free Models Router", "https://openrouter.ai/docs/guides/routing/routers/free-router")
+        link("Инструкция :free и ограничения", "https://openrouter.ai/docs/guides/routing/model-variants/free")
+        link("Создать API-ключ", "https://openrouter.ai/keys")
+        val g = card()
+        g.addView(text("2 · Groq Free", 18f, Color.WHITE, true))
+        addGap(g, 6)
+        g.addView(text("Резервный онлайн-мозг. Оставайся на Free plan. Модель выбирай только после проверки списка Free Plan Limits своего аккаунта. При 429/ошибке переключаемся на локальный режим, не на платный тариф.", 14f, Color.rgb(190,201,220)))
+        root.addView(g)
+        link("Groq Quickstart", "https://console.groq.com/docs/quickstart")
+        link("Groq: модели", "https://console.groq.com/docs/models")
+        link("Groq: Free Plan Limits", "https://console.groq.com/docs/rate-limits")
+        link("Создать API-ключ Groq", "https://console.groq.com/keys")
+        val l = card()
+        l.addView(text("3 · Локальный Qwen", 18f, Color.WHITE, true))
+        addGap(l, 6)
+        l.addView(text("Установленное приложение Qwen не отдаёт автоматически свою модель NEXUS. Для настоящего офлайна потребуется GGUF-файл и встроенный llama.cpp runtime. Начнём с небольшой модели, проверим память и нагрев, затем выберем размер.", 14f, Color.rgb(190,201,220)))
+        root.addView(l)
+        link("Официальный Qwen3", "https://github.com/QwenLM/Qwen3")
+        link("Qwen GGUF + llama.cpp guide", "https://github.com/QwenLM/Qwen3/blob/main/docs/source/run_locally/llama.cpp.md")
+        link("Qwen3 0.6B model card", "https://huggingface.co/Qwen/Qwen3-0.6B")
+        link("llama.cpp Android instructions", "https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md")
+        link("llama.cpp Android build", "https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md")
+        link("Adreno OpenCL backend", "https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/OPENCL.md")
+        val warning = card()
+        warning.addView(text("Защита от оплаты", 17f, Color.rgb(0,235,230), true))
+        addGap(warning, 6)
+        warning.addView(text("Не покупай кредиты и не добавляй карту для этой конфигурации. Не выбирай платные модели. Если бесплатная квота закончилась — NEXUS должен перейти на локальную модель или сообщить, что она ещё не настроена.", 13f, Color.rgb(205,214,232)))
+        root.addView(warning)
+        root.addView(button("← Назад", { showHome() }))
+    }
+
     private fun showChat() {
         base("NEXUS · AI chat", "Сообщения отправляются выбранному API-провайдеру.")
         val config = AiConnection.read(this)
