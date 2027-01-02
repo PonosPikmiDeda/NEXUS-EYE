@@ -748,29 +748,17 @@ class MainActivity : Activity() {
                         add(java.util.Calendar.DAY_OF_YEAR,1)
                     }
                 }
+                // OpenRouter возвращает model_permaslug с отдельными вариантами (:free и т. п.).
+                // Сопоставляем только точные ID/канонические slug — без снятия суффиксов
+                // и fuzzy-prefix, иначе разные модели/варианты ошибочно сливаются.
+                val totalsBySlug=allTotals
                 val rankedModels=mutableMapOf<String,Long>()
-                fun norm(value:String)=value.trim().lowercase().removeSuffix("/")
-                fun modelKeys(value:String):Set<String> {
-                    val key=norm(value)
-                    if(key.isBlank()) return emptySet()
-                    val noVariant=key.substringBefore(':')
-                    return setOf(key,noVariant).filter{it.isNotBlank()}.toSet()
-                }
+                fun normSlug(value:String)=value.trim().lowercase().removeSuffix("/")
                 for(model in models) {
-                    val id=norm(model.optString("id"))
-                    val canonical=norm(model.optString("canonical_slug"))
-                    val keys=modelKeys(id)+modelKeys(canonical)
-                    val matches=allTotals.entries.filter { (rankId,_) ->
-                        val rankBase=rankId.substringBefore(':')
-                        keys.any { key ->
-                            rankId==key || rankBase==key ||
-                            rankId.startsWith(key+"-") ||
-                            rankBase.startsWith(key+"-") ||
-                            key.startsWith(rankBase+"-")
-                        }
-                    }
-                    val best=matches.sumOf{it.value}.takeIf{it>0L}
-                    if(id.isNotBlank() && best!=null) rankedModels[id]=best
+                    val id=normSlug(model.optString("id"))
+                    val canonical=normSlug(model.optString("canonical_slug"))
+                    val usage=totalsBySlug[id] ?: totalsBySlug[canonical]
+                    if(id.isNotBlank() && usage!=null && usage>0L) rankedModels[id]=usage
                 }
                 synchronized(totals) {
                     totals.clear()
