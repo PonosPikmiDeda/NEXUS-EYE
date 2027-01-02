@@ -380,7 +380,7 @@ class MainActivity : Activity() {
             details.addView(text(description,11f,Color.rgb(205,214,232))); addGap(details,7)
             details.addView(text("Экспертный анализ · по характеристикам",12f,Color.rgb(80,230,180),true))
             details.addView(text(reviewText,11f,Color.rgb(205,214,232)))
-            details.addView(text("Оценка пользователей: нет проверенного агрегированного балла. Внешние оценки открываются ниже.",10f,Color.rgb(150,165,190)))
+            details.addView(text("Оценка сообщества рассчитывается по объёму использования OpenRouter, если для модели есть публичная статистика. Это не звёздные отзывы и не оценка качества.",10f,Color.rgb(150,165,190)))
             addGap(details,8)
             details.addView(text("Плюсы по данным каталога",12f,Color.rgb(80,230,180),true))
             pros.forEach { details.addView(text("＋ $it",12f,Color.rgb(190,220,210))) }
@@ -463,7 +463,15 @@ class MainActivity : Activity() {
                 1 -> filtered.sortBy { price(it,"prompt") ?: Double.MAX_VALUE }
                 2 -> filtered.sortBy { price(it,"completion") ?: Double.MAX_VALUE }
                 3 -> filtered.sortByDescending { it.optLong("context_length",0L) }
-                4 -> filtered.sortWith(compareByDescending<org.json.JSONObject> { popularity[it.optString("id").trim().lowercase()] ?: popularity[it.optString("canonical_slug").trim().lowercase()] ?: 0L }.thenBy { it.optString("name").lowercase() })
+                4 -> filtered.sortWith(Comparator { a, b ->
+                    val aId = a.optString("id").trim().lowercase()
+                    val bId = b.optString("id").trim().lowercase()
+                    val aSlug = a.optString("canonical_slug").trim().lowercase()
+                    val bSlug = b.optString("canonical_slug").trim().lowercase()
+                    val aUsage = maxOf(popularity[aId] ?: 0L, popularity[aSlug] ?: 0L)
+                    val bUsage = maxOf(popularity[bId] ?: 0L, popularity[bSlug] ?: 0L)
+                    bUsage.compareTo(aUsage)
+                })
                 else -> filtered.sortBy { it.optString("name").lowercase() }
             }
             status.text = "Найдено: ${filtered.size} · В каталоге: ${models.size}"
@@ -488,18 +496,20 @@ class MainActivity : Activity() {
                 modelCard.addView(text(id,11f,Color.rgb(0,235,230))); addGap(modelCard,6)
                 modelCard.addView(text("Вход: ${money(price(m,"prompt"))} / 1M   ·   Выход: ${money(price(m,"completion"))} / 1M",12f,Color.rgb(205,214,232)))
                 modelCard.addView(text("Контекст ${if(context>0) String.format(java.util.Locale.US,"%,d",context) else "—"} · Tools ${if(tools) "да" else "—"}",10f,Color.rgb(165,180,205)))
-                val rankValue=popularity[id.trim().lowercase()] ?: popularity[m.optString("canonical_slug").trim().lowercase()]
-                if(rankValue!=null && rankValue>0L) {
+                val rankValue=maxOf(popularity[id.trim().lowercase()] ?: 0L, popularity[m.optString("canonical_slug").trim().lowercase()] ?: 0L)
+                if(rankValue>0L) {
                     val rankLabel=when {
                         rankValue>=1_000_000_000L -> String.format(java.util.Locale.US,"%.2f млрд токенов",rankValue/1_000_000_000.0)
                         rankValue>=1_000_000L -> String.format(java.util.Locale.US,"%.2f млн токенов",rankValue/1_000_000.0)
                         rankValue>=1_000L -> String.format(java.util.Locale.US,"%.1f тыс. токенов",rankValue/1_000.0)
                         else -> "$rankValue токенов"
                     }
-                    modelCard.addView(text("🔥 Популярность · $rankLabel",10f,Color.rgb(80,230,180),true))
-                } else if(sort.selectedItemPosition==4) {
-                    val periodShort=listOf("7д","30д","90д","365д","всё время")[popularityPeriod.selectedItemPosition]
-                    modelCard.addView(text("🔥 $periodShort · нет данных",10f,Color.rgb(165,180,205)))
+                    modelCard.addView(text("🔥 Использование OpenRouter · $rankLabel",10f,Color.rgb(80,230,180),true))
+                    val maxUsage=popularity.values.maxOrNull() ?: rankValue
+                    val communityScore=if(maxUsage>0L) (1.0+4.0*kotlin.math.ln(1.0+rankValue.toDouble())/kotlin.math.ln(1.0+maxUsage.toDouble())).coerceIn(1.0,5.0) else 0.0
+                    modelCard.addView(text("Оценка сообщества · " + String.format(java.util.Locale.US,"%.1f",communityScore) + "/5 · по использованию",10f,Color.rgb(180,195,220)))
+                } else {
+                    modelCard.addView(text("Оценка сообщества · нет публичных данных",10f,Color.rgb(165,180,205)))
                 }
                 addGap(modelCard,7)
                 modelCard.addView(button("Подробнее о модели", { showModelDetails(m) }))
