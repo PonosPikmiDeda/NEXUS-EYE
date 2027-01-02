@@ -306,6 +306,7 @@ class MainActivity : Activity() {
         val popularity=mutableMapOf<String,Long>(); val popularIds=mutableSetOf<String>()
         val compareSelected = linkedMapOf<String, org.json.JSONObject>()
         val rankingStatus=text("Для рейтинга нужен отдельный API-ключ OpenRouter.",11f,Color.rgb(165,180,205)); root.addView(rankingStatus)
+        lateinit var renderCallback: () -> Unit
         addGap(root,5)
         root.addView(button("🔑 Настроить ключ рейтинга", {
             val field=EditText(this).apply {
@@ -327,7 +328,7 @@ class MainActivity : Activity() {
                     AiConnection.saveRankingsKey(this,field.text.toString())
                     rankingStatus.text=if(field.text.toString().isBlank()) "Ключ рейтинга очищен." else "Ключ сохранён. Выбери период или нажми «Обновить популярность»."
                     val p=popularityPeriod.selectedItemPosition
-                    if(p in 1..5 && field.text.toString().isNotBlank()) loadPopularity(p-1,rankingStatus,popularity,popularIds,models,::render)
+                    if(p in 1..5 && field.text.toString().isNotBlank()) loadPopularity(p-1,rankingStatus,popularity,popularIds,models,renderCallback)
                 }.show()
         }))
         addGap(root,5)
@@ -335,7 +336,7 @@ class MainActivity : Activity() {
             val p=popularityPeriod.selectedItemPosition
             if(p in 1..5) {
                 rankingStatus.text="Обновляю рейтинг…"
-                loadPopularity(p-1,rankingStatus,popularity,popularIds,models,::render)
+                loadPopularity(p-1,rankingStatus,popularity,popularIds,models,renderCallback)
             } else rankingStatus.text="Сначала выбери период популярности."
         }))
         val compareButton=button("⚖  СРАВНИТЬ МОДЕЛИ  ·  0/4", { showComparison(compareSelected.values.toList()) }, true)
@@ -530,6 +531,8 @@ class MainActivity : Activity() {
             if(filtered.size>250) list.addView(text("Показаны первые 250 результатов. Уточни фильтры.",12f,Color.LTGRAY))
         }
 
+        renderCallback = { render() }
+
         val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render() }
@@ -553,7 +556,7 @@ class MainActivity : Activity() {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if(position in 1..5) {
                     rankingStatus.text = if(position==5) "Загружаю рейтинг за всё время…" else "Загружаю популярность за ${intArrayOf(7,30,90,365)[position-1]} дней…"
-                    loadPopularity(position-1, rankingStatus, popularity, popularIds, models, ::render)
+                    loadPopularity(position-1, rankingStatus, popularity, popularIds, models, renderCallback)
                 } else {
                     synchronized(popularity) { popularity.clear(); popularIds.clear() }
                     rankingStatus.text = "Сортировка по популярности выключена."
