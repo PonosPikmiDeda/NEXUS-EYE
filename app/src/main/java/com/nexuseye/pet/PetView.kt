@@ -137,6 +137,18 @@ class PetView(context: Context, private val moveWindow: (Int, Int) -> Unit) : Vi
             canvas.drawLine(startX, y+s*.16f, endX, y+s*.18f, stroke)
         }
         stroke.alpha = 255
+        // Fine fur strokes along cheeks and chest.
+        stroke.color = theme.outline
+        stroke.alpha = 150
+        stroke.strokeWidth = maxOf(1f, s*.006f)
+        for (side in listOf(-1f, 1f)) {
+            for (i in 0..4) {
+                val xx = cx + side*s*(.255f + i*.008f)
+                val yy = y + s*(.20f + i*.024f)
+                canvas.drawLine(xx, yy, xx + side*s*.028f, yy+s*.015f, stroke)
+            }
+        }
+        stroke.alpha = 255
         // Cheek glow dots.
         fill.color = theme.accent
         fill.alpha = 85
