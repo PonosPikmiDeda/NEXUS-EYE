@@ -200,63 +200,152 @@ class MainActivity : Activity() {
     private fun showAiGuide() { showModelCatalog() }
 
     private fun showModelCatalog() {
-        base("Все модели · OpenRouter", "Каждая модель отдельной карточкой. Цены и характеристики загружаются из каталога провайдера.")
+        base("Все модели · OpenRouter", "Ищи модель и отбирай её по цене, контексту и возможностям.")
         val search = EditText(this).apply {
-            hint = "Поиск по названию, ID или провайдеру"
+            hint = "Название, ID или провайдер"
             setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
             background = bg(Color.rgb(31,35,55)); setPadding(dp(13),dp(12),dp(13),dp(12))
         }
-        root.addView(search, LinearLayout.LayoutParams(-1, dp(52)))
+        root.addView(search, LinearLayout.LayoutParams(-1, dp(50)))
         addGap(root, 10)
+
+        val filters = card()
+        filters.addView(text("ФИЛЬТРЫ КАТАЛОГА", 13f, Color.rgb(0,235,230), true))
+        addGap(filters, 5)
+        filters.addView(text("Цена указана в долларах за 1 миллион токенов. Пустое поле — без ограничения.", 11f, Color.rgb(165,180,205)))
+        fun numberField(hintText: String): EditText = EditText(this).apply {
+            hint = hintText; inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            background = bg(Color.rgb(31,35,55)); setPadding(dp(11),dp(8),dp(11),dp(8))
+        }
+        val maxInput = numberField("Макс. цена входа, $ / 1M")
+        val maxOutput = numberField("Макс. цена выхода, $ / 1M")
+        val minContext = numberField("Мин. контекст, токенов")
+        listOf(maxInput, maxOutput, minContext).forEach { field ->
+            addGap(filters, 7); filters.addView(field, LinearLayout.LayoutParams(-1, dp(47)))
+        }
+        val freeOnly = CheckBox(this).apply {
+            text = "Только бесплатные модели"; setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0,235,230))
+        }
+        addGap(filters, 5); filters.addView(freeOnly)
+        filters.addView(text("Тип возможностей", 12f, Color.rgb(190,205,225), true))
+        val modality = Spinner(this)
+        val modalityOptions = listOf("Любые", "Текст", "Изображения", "Аудио", "Видео")
+        modality.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modalityOptions)
+        filters.addView(modality, LinearLayout.LayoutParams(-1, dp(48)))
+        filters.addView(text("Сортировка", 12f, Color.rgb(190,205,225), true))
+        val sort = Spinner(this)
+        val sortOptions = listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст")
+        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, sortOptions)
+        filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(filters)
+        addGap(root, 8)
+
+        val explain = card()
+        explain.addView(text("Как читать характеристики", 14f, Color.WHITE, true))
+        addGap(explain, 5)
+        explain.addView(text(
+            "• Вход — цена за токены твоего сообщения и переданного контекста.\n" +
+            "• Выход — цена за токены ответа модели.\n" +
+            "• Контекст — сколько токенов модель может учитывать в одном запросе; это не память навсегда.\n" +
+            "• Ввод/вывод — поддерживаемые форматы: текст, изображения, аудио или видео.\n" +
+            "• Бесплатно — нулевая цена в каталоге; у провайдера всё равно могут быть лимиты.\n" +
+            "• ID модели — техническое имя, которое отправляется API.",
+            12f, Color.rgb(175,190,212)))
+        root.addView(explain)
+
         val status = text("Загружаю каталог моделей…", 13f, Color.rgb(170,185,205))
         root.addView(status)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
         val models = mutableListOf<org.json.JSONObject>()
-        fun render(query: String = "") {
+
+        fun price(m: org.json.JSONObject, key: String): Double? =
+            m.optJSONObject("pricing")?.optString(key)?.toDoubleOrNull()?.times(1_000_000.0)
+
+        fun render() {
             list.removeAllViews()
-            val q = query.trim().lowercase()
-            val filtered = models.filter {
-                (it.optString("name") + " " + it.optString("id") + " " +
-                    it.optJSONObject("architecture")?.optJSONArray("input_modalities").toString() + " " +
-                    it.optJSONObject("architecture")?.optJSONArray("output_modalities").toString()).lowercase().contains(q)
+            val q = search.text.toString().trim().lowercase()
+            val inputLimit = maxInput.text.toString().toDoubleOrNull()
+            val outputLimit = maxOutput.text.toString().toDoubleOrNull()
+            val contextLimit = minContext.text.toString().toLongOrNull() ?: 0L
+            val wanted = when (modality.selectedItemPosition) {
+                1 -> "text"; 2 -> "image"; 3 -> "audio"; 4 -> "video"; else -> ""
             }
-            status.text = "Найдено: ${filtered.size} · Загружено: ${models.size}"
+            val filtered = models.filter { m ->
+                val arch = m.optJSONObject("architecture")
+                val inputs = arch?.optJSONArray("input_modalities")
+                val outputs = arch?.optJSONArray("output_modalities")
+                val searchable = (m.optString("name") + " " + m.optString("id") + " " +
+                    m.optString("description") + " " + inputs.toString() + " " + outputs.toString()).lowercase()
+                val inPrice = price(m, "prompt")
+                val outPrice = price(m, "completion")
+                val isFree = (inPrice ?: -1.0) == 0.0 && (outPrice ?: -1.0) == 0.0
+                val hasMode = wanted.isEmpty() || (inputs?.toString()?.contains(wanted) == true) ||
+                    (outputs?.toString()?.contains(wanted) == true)
+                searchable.contains(q) && hasMode &&
+                    (inputLimit == null || (inPrice != null && inPrice <= inputLimit)) &&
+                    (outputLimit == null || (outPrice != null && outPrice <= outputLimit)) &&
+                    (contextLimit <= 0L || m.optLong("context_length", 0L) >= contextLimit) &&
+                    (!freeOnly.isChecked || isFree)
+            }.toMutableList()
+
+            when (sort.selectedItemPosition) {
+                1 -> filtered.sortBy { price(it, "prompt") ?: Double.MAX_VALUE }
+                2 -> filtered.sortBy { price(it, "completion") ?: Double.MAX_VALUE }
+                3 -> filtered.sortByDescending { it.optLong("context_length", 0L) }
+                else -> filtered.sortBy { it.optString("name").lowercase() }
+            }
+            status.text = "Найдено: ${filtered.size} · В каталоге: ${models.size}"
             filtered.take(250).forEach { m ->
                 val id = m.optString("id")
                 val name = m.optString("name", id)
-                val pricing = m.optJSONObject("pricing")
-                fun perMillion(key: String): String {
-                    val raw = pricing?.optString(key, "") ?: ""
-                    val value = raw.toDoubleOrNull() ?: return "—"
-                    val amount = value * 1_000_000.0
-                    return if (amount == 0.0) "0 $" else String.format(java.util.Locale.US, "%.4f $", amount)
-                }
+                val inPrice = price(m, "prompt")
+                val outPrice = price(m, "completion")
+                fun money(v: Double?): String = if (v == null) "нет данных" else String.format(java.util.Locale.US, "%.4f $", v)
                 val context = m.optLong("context_length", 0L)
                 val arch = m.optJSONObject("architecture")
-                val inputModes = arch?.optJSONArray("input_modalities")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: "text"
-                val outputModes = arch?.optJSONArray("output_modalities")?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: "text"
-                val card = card()
-                card.addView(text(name, 16f, Color.WHITE, true))
-                addGap(card, 4)
-                card.addView(text(id, 11f, Color.rgb(0,235,230)))
-                addGap(card, 6)
-                card.addView(text("Вход / 1 млн токенов: ${perMillion("prompt")}   ·   Выход: ${perMillion("completion")}", 12f, Color.rgb(205,214,232)))
-                card.addView(text("Контекст: ${if(context>0) String.format(java.util.Locale.US, "%,d", context) else "—"} · Ввод: $inputModes · Вывод: $outputModes", 11f, Color.rgb(165,180,205)))
-                addGap(card, 8)
-                card.addView(button("Выбрать эту модель", {
-                    val description = "${name} · вход ${perMillion("prompt")} / 1M · выход ${perMillion("completion")} / 1M"
+                fun modes(key: String): String = arch?.optJSONArray(key)?.let { a ->
+                    (0 until a.length()).joinToString(", ") { a.optString(it) }
+                } ?: "не указано"
+                val supported = m.optJSONArray("supported_parameters")
+                val tools = supported?.toString()?.contains("tools") == true
+                val modelCard = card()
+                modelCard.addView(text(name, 16f, Color.WHITE, true))
+                addGap(modelCard, 3)
+                modelCard.addView(text(id, 11f, Color.rgb(0,235,230)))
+                addGap(modelCard, 6)
+                modelCard.addView(text("Вход: ${money(inPrice)} / 1M   ·   Выход: ${money(outPrice)} / 1M", 12f, Color.rgb(205,214,232)))
+                modelCard.addView(text("Контекст: ${if(context>0) String.format(java.util.Locale.US, "%,d", context) else "—"} · Ввод: ${modes("input_modalities")} · Вывод: ${modes("output_modalities")}", 11f, Color.rgb(165,180,205)))
+                modelCard.addView(text("Инструменты / function calling: ${if(tools) "заявлена поддержка" else "не указано"}", 11f, Color.rgb(165,180,205)))
+                addGap(modelCard, 8)
+                modelCard.addView(button("Выбрать модель", {
+                    val description = "${name} · вход ${money(inPrice)} / 1M · выход ${money(outPrice)} / 1M"
                     showProviderForm(AiConnection.Provider("OpenRouter", "https://openrouter.ai/api/v1", id, description))
                 }, true))
-                list.addView(card)
+                list.addView(modelCard)
             }
-            if(filtered.size>250) list.addView(text("Показаны первые 250 результатов. Уточни поиск, чтобы сузить список.",12f,Color.LTGRAY))
+            if(filtered.size > 250) list.addView(text("Показаны первые 250 результатов. Уточни фильтры.",12f,Color.LTGRAY))
         }
-        search.addTextChangedListener(object : android.text.TextWatcher {
+
+        val watcher = object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render(s?.toString() ?: "") }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render() }
             override fun afterTextChanged(s: android.text.Editable?) {}
-        })
+        }
+        search.addTextChangedListener(watcher)
+        listOf(maxInput, maxOutput, minContext).forEach { it.addTextChangedListener(watcher) }
+        freeOnly.setOnCheckedChangeListener { _, _ -> render() }
+        modality.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
+        }
+        sort.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
+        }
+
         worker.execute {
             try {
                 val connection = java.net.URL("https://openrouter.ai/api/v1/models?output_modalities=all&limit=1000").openConnection() as java.net.HttpURLConnection
@@ -265,8 +354,7 @@ class MainActivity : Activity() {
                 connection.disconnect()
                 val data = org.json.JSONObject(response).optJSONArray("data") ?: org.json.JSONArray()
                 for(i in 0 until data.length()) models.add(data.getJSONObject(i))
-                models.sortBy { it.optString("name").lowercase() }
-                runOnUiThread { render(search.text.toString()) }
+                runOnUiThread { render() }
             } catch(ex: Exception) {
                 runOnUiThread { status.text = "Не удалось загрузить каталог: ${ex.message}. Проверь интернет и повтори." }
             }
@@ -274,7 +362,6 @@ class MainActivity : Activity() {
         addGap(root, 12)
         root.addView(button("← Назад", { showProviders() }))
     }
-
         private fun showChat() {
         base("NEXUS · AI chat", "Сообщения отправляются выбранному API-провайдеру.")
         val config = AiConnection.read(this)
