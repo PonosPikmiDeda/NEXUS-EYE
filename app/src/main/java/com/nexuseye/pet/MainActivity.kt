@@ -397,19 +397,19 @@ class MainActivity : Activity() {
             }
             details.addView(text(name,20f,Color.WHITE,true)); addGap(details,3)
             details.addView(text(id,11f,Color.rgb(0,235,230))); addGap(details,10)
-            details.addView(text("Описание",14f,Color.WHITE,true)); addGap(details,3)
-            details.addView(text(description,13f,Color.rgb(205,214,232))); addGap(details,10)
-            details.addView(text("Профессиональный разбор характеристик",14f,Color.rgb(80,230,180),true))
-            details.addView(text(reviewText,12f,Color.rgb(205,214,232)))
-            details.addView(text("Это аналитический вывод по опубликованным характеристикам, не отзыв реального пользователя и не независимый лабораторный тест.",10f,Color.rgb(150,165,190)))
+            details.addView(text("Описание модели",12f,Color.WHITE,true)); addGap(details,2)
+            details.addView(text(description,11f,Color.rgb(205,214,232))); addGap(details,7)
+            details.addView(text("Экспертный анализ · по характеристикам",12f,Color.rgb(80,230,180),true))
+            details.addView(text(reviewText,11f,Color.rgb(205,214,232)))
+            details.addView(text("Оценка пользователей: нет проверенного агрегированного балла. Внешние оценки открываются ниже.",10f,Color.rgb(150,165,190)))
             addGap(details,8)
-            details.addView(text("Сильные стороны по данным каталога",14f,Color.rgb(80,230,180),true))
+            details.addView(text("Плюсы по данным каталога",12f,Color.rgb(80,230,180),true))
             pros.forEach { details.addView(text("＋ $it",12f,Color.rgb(190,220,210))) }
             addGap(details,8)
-            details.addView(text("На что обратить внимание",14f,Color.rgb(255,190,110),true))
+            details.addView(text("Минусы и ограничения",12f,Color.rgb(255,190,110),true))
             cons.forEach { details.addView(text("− $it",12f,Color.rgb(220,205,185))) }
             addGap(details,10)
-            details.addView(text("Характеристики и ограничения",14f,Color.WHITE,true)); addGap(details,4)
+            details.addView(text("Характеристики",12f,Color.WHITE,true)); addGap(details,3)
             details.addView(text(
                 "Цена входа: ${money(price(m,"prompt"))} / 1M токенов\n" +
                 "Цена выхода: ${money(price(m,"completion"))} / 1M токенов\n" +
@@ -426,7 +426,7 @@ class MainActivity : Activity() {
             }))
             addGap(details,6)
             addGap(details,8)
-            details.addView(text("Внешние оценки и отзывы",14f,Color.WHITE,true))
+            details.addView(text("Оценки пользователей и независимые тесты",12f,Color.WHITE,true))
             val sourceSpinner=Spinner(this)
             sourceSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Artificial Analysis · тесты, скорость и цена","Arena · слепые оценки людей","LiveBench · обновляемые тесты","Hugging Face · карточка и обсуждения","Reddit · обсуждения пользователей"))
             details.addView(sourceSpinner,LinearLayout.LayoutParams(-1,dp(48)))
@@ -509,7 +509,7 @@ class MainActivity : Activity() {
                 modelCard.addView(text(name,16f,Color.WHITE,true)); addGap(modelCard,3)
                 modelCard.addView(text(id,11f,Color.rgb(0,235,230))); addGap(modelCard,6)
                 modelCard.addView(text("Вход: ${money(price(m,"prompt"))} / 1M   ·   Выход: ${money(price(m,"completion"))} / 1M",12f,Color.rgb(205,214,232)))
-                modelCard.addView(text("Контекст: ${if(context>0) String.format(java.util.Locale.US,"%,d",context) else "—"} · Инструменты: ${if(tools) "да" else "не указано"}",11f,Color.rgb(165,180,205)))
+                modelCard.addView(text("Контекст ${if(context>0) String.format(java.util.Locale.US,"%,d",context) else "—"} · Tools ${if(tools) "да" else "—"}",10f,Color.rgb(165,180,205)))
                 val rankValue=popularity[id.trim().lowercase()] ?: popularity[m.optString("canonical_slug").trim().lowercase()]
                 if(rankValue!=null && rankValue>0L) {
                     val rankLabel=when {
@@ -518,7 +518,10 @@ class MainActivity : Activity() {
                         rankValue>=1_000L -> String.format(java.util.Locale.US,"%.1f тыс. токенов",rankValue/1_000.0)
                         else -> "$rankValue токенов"
                     }
-                    modelCard.addView(text("🔥 Популярность: $rankLabel",12f,Color.rgb(80,230,180),true))
+                    modelCard.addView(text("🔥 Популярность · $rankLabel",10f,Color.rgb(80,230,180),true))
+                } else if(popularityPeriod.selectedItemPosition>0) {
+                    val periodShort=listOf("","7д","30д","90д","365д","всё время")[popularityPeriod.selectedItemPosition]
+                    modelCard.addView(text("🔥 $periodShort · нет данных",10f,Color.rgb(165,180,205)))
                 }
                 addGap(modelCard,7)
                 modelCard.addView(button("Подробнее о модели", { showModelDetails(m) }))
@@ -670,7 +673,7 @@ class MainActivity : Activity() {
             if(cfg?.name?.startsWith("OpenRouter")==true) cfg.key else ""
         }
         if(rankingsKey.isBlank()) {
-            status.text="Не задан отдельный ключ OpenRouter для рейтинга. Нажми «Настроить ключ рейтинга»."
+            status.text="Для рейтинга нужен сохранённый OpenRouter API-ключ. Выбери OpenRouter в подключениях ИИ и сохрани ключ там."
             done()
             return
         }
