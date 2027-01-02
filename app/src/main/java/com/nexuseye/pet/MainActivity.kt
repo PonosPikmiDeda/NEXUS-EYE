@@ -236,16 +236,12 @@ class MainActivity : Activity() {
         listOf(maxInput, maxOutput, minContext).forEach { field ->
             addGap(filters, 7); filters.addView(field, LinearLayout.LayoutParams(-1, dp(47)))
         }
-        val popularOnly = CheckBox(this).apply { text=tr("Только популярные"); setTextColor(Color.WHITE); buttonTintList=android.content.res.ColorStateList.valueOf(Color.rgb(0,235,230)) }
-        val popularityPeriod = Spinner(this)
-        popularityPeriod.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("7 дней", "30 дней", "90 дней", "365 дней").map { tr(it) })
-        filters.addView(text("Период популярности",12f,Color.rgb(190,205,225),true))
-        filters.addView(popularityPeriod, LinearLayout.LayoutParams(-1, dp(46)))
+
         val freeOnly = CheckBox(this).apply {
             text = "Только бесплатные модели"; setTextColor(Color.WHITE)
             buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0,235,230))
         }
-        addGap(filters, 5); filters.addView(freeOnly); filters.addView(popularOnly)
+        addGap(filters, 5); filters.addView(freeOnly)
         filters.addView(text("Интересные возможности",12f,Color.rgb(190,205,225),true))
         val special=Spinner(this)
         special.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Любые","Reasoning","Вызов инструментов","Большой контекст (128K+)","Новые за 30 дней","Мультимодальные").map{tr(it)})
@@ -256,7 +252,7 @@ class MainActivity : Activity() {
         filters.addView(modality, LinearLayout.LayoutParams(-1, dp(48)))
         filters.addView(text("Сортировка", 12f, Color.rgb(190,205,225), true))
         val sort = Spinner(this)
-        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст", "Популярность за выбранный период").map{tr(it)})
+        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст", "Популярность · 7 дней", "Популярность · 30 дней", "Популярность · 90 дней", "Популярность · 365 дней").map{tr(it)})
         filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
         root.addView(filters)
         addGap(root, 8)
@@ -424,7 +420,7 @@ class MainActivity : Activity() {
                 val hasMode = wanted.isEmpty() || inputs?.toString()?.contains(wanted) == true || outputs?.toString()?.contains(wanted) == true
                 val sp=m.optJSONArray("supported_parameters")?.toString()?.lowercase() ?: ""
                 val specialOk=when(special.selectedItemPosition){1->sp.contains("reasoning");2->sp.contains("tools");3->m.optLong("context_length",0L)>=128000L;4->m.optLong("created",0L)>=System.currentTimeMillis()/1000L-30L*86400L;5->inputs?.toString()?.let{it.contains("image")||it.contains("audio")||it.contains("video")}==true;else->true}
-                searchable.contains(q) && hasMode && specialOk && (!popularOnly.isChecked || popularIds.contains(m.optString("id"))) &&
+                searchable.contains(q) && hasMode && specialOk &&
                     (inputLimit == null || (inPrice != null && inPrice <= inputLimit)) &&
                     (outputLimit == null || (outPrice != null && outPrice <= outputLimit)) &&
                     (contextLimit <= 0L || m.optLong("context_length",0L) >= contextLimit) &&
@@ -434,7 +430,7 @@ class MainActivity : Activity() {
                 1 -> filtered.sortBy { price(it,"prompt") ?: Double.MAX_VALUE }
                 2 -> filtered.sortBy { price(it,"completion") ?: Double.MAX_VALUE }
                 3 -> filtered.sortByDescending { it.optLong("context_length",0L) }
-                4 -> filtered.sortByDescending { popularity[it.optString("id")] ?: 0L }
+                in 4..7 -> filtered.sortByDescending { popularity[it.optString("id")] ?: 0L }
                 else -> filtered.sortBy { it.optString("name").lowercase() }
             }
             status.text = "Найдено: ${filtered.size} · В каталоге: ${models.size}"
@@ -478,13 +474,7 @@ class MainActivity : Activity() {
         search.addTextChangedListener(watcher)
         listOf(maxInput,maxOutput,minContext).forEach { it.addTextChangedListener(watcher) }
         freeOnly.setOnCheckedChangeListener { _, _ -> render() }
-        popularityPeriod.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
-            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
-                if(models.isNotEmpty()) loadPopularity(popularityPeriod.selectedItemPosition, rankingStatus, popularity, popularIds, models, ::render)
-            }
-        }
-        popularOnly.setOnCheckedChangeListener { _, _ -> render() }
+
         special.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener { override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}; override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){render()} }
         modality.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
@@ -492,35 +482,15 @@ class MainActivity : Activity() {
         }
         sort.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if(position in 4..7) {
+                    rankingStatus.text = "Загружаю популярность за ${intArrayOf(7,30,90,365)[position-4]} дней…"
+                    loadPopularity(position-4, rankingStatus, popularity, popularIds, models, ::render)
+                } else render()
+            }
         }
         worker.execute {
             try {
-                val cfg=AiConnection.read(this)
-                if(cfg!=null && cfg.name.startsWith("OpenRouter") && cfg.key.isNotBlank()) try {
-                    val cal=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")); cal.add(java.util.Calendar.DAY_OF_YEAR,-1)
-                    val fmt=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}
-                    val end=fmt.format(cal.time); cal.add(java.util.Calendar.DAY_OF_YEAR,-364); val start=fmt.format(cal.time)
-                    val rc=java.net.URL("https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=$start&end_date=$end").openConnection() as java.net.HttpURLConnection
-                    rc.setRequestProperty("Authorization","Bearer ${cfg.key}"); rc.connectTimeout=20000; rc.readTimeout=60000
-                    val code=rc.responseCode
-                    if(code in 200..299){
-                        val payload=org.json.JSONObject(rc.inputStream.bufferedReader().use{it.readText()})
-                        val rows=payload.optJSONArray("data")?:org.json.JSONArray()
-                        val periodDays=intArrayOf(7,30,90,365)[popularityPeriod.selectedItemPosition.coerceIn(0,3)]
-                        val cutoff=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}.format(java.util.Date(System.currentTimeMillis()-periodDays.toLong()*86400000L))
-                        for(i in 0 until rows.length()){
-                            val row=rows.getJSONObject(i); val modelId=row.optString("model_permaslug")
-                            if(modelId!="other" && row.optString("date")>=cutoff){
-                                popularity[modelId]=(popularity[modelId]?:0L)+(row.optString("total_tokens").toLongOrNull()?:0L)
-                                popularIds.add(modelId)
-                            }
-                        }
-                        val meta=payload.optJSONObject("meta")
-                        rankingStatus.post{rankingStatus.text="Источник: OpenRouter Rankings · период $periodDays дней · данные до ${meta?.optString("end_date") ?: end} UTC. Рейтинг отражает токены, а не качество; API публикует топ-50 моделей в день."}
-                    } else rankingStatus.post{rankingStatus.text="Рейтинг недоступен (HTTP $code). Проверь API-ключ OpenRouter."}
-                    rc.disconnect()
-                } catch(e:Exception){rankingStatus.post{rankingStatus.text="Не удалось загрузить популярность: ${e.message}"}}
                 val connection = java.net.URL("https://openrouter.ai/api/v1/models?output_modalities=all&limit=1000").openConnection() as java.net.HttpURLConnection
                 connection.connectTimeout = 20000; connection.readTimeout = 45000
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
@@ -586,8 +556,12 @@ class MainActivity : Activity() {
 
     private fun loadPopularity(periodIndex:Int, status:TextView, totals:MutableMap<String,Long>, ids:MutableSet<String>, models:List<org.json.JSONObject>, done:()->Unit) {
         // Rankings are refreshed when the selected period changes. The endpoint exposes only the daily top 50.
-        val cfg=AiConnection.read(this) ?: return
-        if(!cfg.name.startsWith("OpenRouter") || cfg.key.isBlank()) return
+        val cfg=AiConnection.read(this)
+        if(cfg==null || !cfg.name.startsWith("OpenRouter") || cfg.key.isBlank()) {
+            status.text="Для рейтинга нужен подключённый OpenRouter с API-ключом."
+            done()
+            return
+        }
         worker.execute {
             try {
                 val days=intArrayOf(7,30,90,365)[periodIndex.coerceIn(0,3)]
