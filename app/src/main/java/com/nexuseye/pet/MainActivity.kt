@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var root: LinearLayout
-    private val prefs by lazy { getSharedPreferences("nexus_eye", MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("nexsus_vision", MODE_PRIVATE) }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun bg(color: Int, radius: Int = 18): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
@@ -146,7 +146,7 @@ class MainActivity : Activity() {
         addGap(settings, 7)
         settings.addView(button("Разрешения Android", { showPermissions() }))
         root.addView(settings)
-        root.addView(text("NEXUS EYE · ранняя сборка. Некоторые системные функции требуют отдельных разрешений и ещё проходят проверку на устройстве.", 11f, Color.rgb(135,150,175)))
+        root.addView(text("NEXSUS VISION · ранняя сборка. Некоторые системные функции требуют отдельных разрешений и ещё проходят проверку на устройстве.", 11f, Color.rgb(135,150,175)))
     }
     private fun showProviders() {
         base("Каталог интеллекта", "Одна лента моделей: выбирай конкретную модель, смотри её возможности и стоимость.")
