@@ -169,7 +169,7 @@ class MainActivity : Activity() {
             root.addView(when(i){0->endpoint;1->model;else->key}, LinearLayout.LayoutParams(-1, dp(52)))
             addGap(root,12)
         }
-        val info = text("Ключ шифруется Android Keystore. OpenRouter: только openrouter/free или ID с :free. Groq: только модель из Free Plan Limits. Не включай платные дополнения и не добавляй оплату.", 12f, Color.rgb(170,185,205))
+        val info = text("Ключ хранится в зашифрованном виде Android Keystore. Выбранная модель и её тариф отображаются в каталоге.", 12f, Color.rgb(170,185,205))
         root.addView(info)
         addGap(root,16)
         root.addView(button("Сохранить подключение", {
