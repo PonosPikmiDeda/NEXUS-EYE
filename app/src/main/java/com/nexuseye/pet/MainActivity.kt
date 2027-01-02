@@ -260,9 +260,10 @@ class MainActivity : Activity() {
         val sort = Spinner(this)
         sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст").map{tr(it)})
         filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
-        val filtersToggle=button("Свернуть фильтры  ▴", {
+        lateinit var filtersToggle: TextView
+        filtersToggle=button("Свернуть фильтры  ▴", {
             filters.visibility=if(filters.visibility==View.VISIBLE) View.GONE else View.VISIBLE
-            (it as? TextView)?.text=if(filters.visibility==View.VISIBLE) "Свернуть фильтры  ▴" else "Показать фильтры  ▾"
+            filtersToggle.text=if(filters.visibility==View.VISIBLE) "Свернуть фильтры  ▴" else "Показать фильтры  ▾"
         })
         root.addView(filtersToggle)
         addGap(root, 5)
