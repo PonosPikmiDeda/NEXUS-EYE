@@ -656,11 +656,9 @@ class MainActivity : Activity() {
 
     private fun loadPopularity(periodIndex:Int, status:TextView, totals:MutableMap<String,Long>, ids:MutableSet<String>, models:List<org.json.JSONObject>, done:()->Unit) {
         val cfg=AiConnection.read(this)
-        val rankingsKey=AiConnection.readRankingsKey(this).ifBlank {
-            if(cfg?.name?.startsWith("OpenRouter")==true) cfg.key else ""
-        }
+        val rankingsKey=if(cfg?.name?.startsWith("OpenRouter")==true) cfg.key else ""
         if(rankingsKey.isBlank()) {
-            status.text="Для рейтинга нужен сохранённый OpenRouter API-ключ. Выбери OpenRouter в подключениях ИИ и сохрани ключ там."
+            status.text="Для популярности подключи OpenRouter и сохрани API-ключ в основных подключениях ИИ."
             done()
             return
         }
