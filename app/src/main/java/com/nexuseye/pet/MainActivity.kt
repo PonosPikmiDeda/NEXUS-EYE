@@ -185,6 +185,10 @@ class MainActivity : Activity() {
             val k=key.text.toString()
             if(e.isBlank() || m.isBlank() || k.isBlank()) {
                 info.text="Заполни endpoint, модель и API-ключ."
+            } else if (p.name.startsWith("OpenRouter") && m != "openrouter/free" && !m.endsWith(":free")) {
+                info.text="FREE ONLY: OpenRouter принимает только openrouter/free или ID модели с суффиксом :free."
+            } else if (p.name.startsWith("Groq") && m != "openai/gpt-oss-20b") {
+                info.text="FREE ONLY: в этой сборке разрешена только openai/gpt-oss-20b. Перед использованием проверь, что она доступна в Free Plan Limits твоего аккаунта."
             } else {
                 try { AiConnection.save(this, AiConnection.Config(p.name,e,m,k)); showHome() }
                 catch(ex:Exception) { info.text="Не удалось безопасно сохранить ключ: ${ex.message}" }
