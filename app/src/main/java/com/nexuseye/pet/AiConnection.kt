@@ -65,7 +65,7 @@ object AiConnection {
         connection.readTimeout=60000
         connection.doOutput=true
         connection.setRequestProperty("Content-Type","application/json")
-        connection.setRequestProperty("Authorization","Bearer ${config.key}")
+        if(config.key.isNotBlank()) connection.setRequestProperty("Authorization","Bearer ${config.key}")
         val body=JSONObject().put("model",config.model)
             .put("messages",JSONArray().put(JSONObject().put("role","system").put("content","Ты — NEXUS, дружелюбный и полезный цифровой питомец. Отвечай на языке пользователя."))
                 .put(JSONObject().put("role","user").put("content",prompt)))
