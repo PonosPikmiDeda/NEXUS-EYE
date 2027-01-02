@@ -19,6 +19,7 @@ object AiConnection {
     data class Config(val name:String,val endpoint:String,val model:String,val key:String,val paidApproved:Boolean=false)
     private const val PREFS="nexus_ai"
     private const val CONFIG="encrypted_config"
+    private const val RANKINGS_KEY="encrypted_rankings_key"
     private const val KEY_ALIAS="nexus_eye_ai_key_v1"
 
     fun save(context:Context, config:Config) {
@@ -41,6 +42,24 @@ object AiConnection {
             val json=JSONObject(String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),Charsets.UTF_8))
             Config(json.getString("name"),json.getString("endpoint"),json.getString("model"),json.getString("key"),json.optBoolean("paidApproved",false))
         } catch(_:Exception) { null }
+    }
+
+    fun saveRankingsKey(context:Context, value:String) {
+        val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,secretKey())
+        val encrypted=cipher.doFinal(value.trim().toByteArray(Charsets.UTF_8))
+        val packed=Base64.encodeToString(cipher.iv,Base64.NO_WRAP)+"."+Base64.encodeToString(encrypted,Base64.NO_WRAP)
+        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(RANKINGS_KEY,packed).apply()
+    }
+    fun readRankingsKey(context:Context):String {
+        return try {
+            val packed=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).getString(RANKINGS_KEY,null) ?: return ""
+            val parts=packed.split(".")
+            if(parts.size!=2) return ""
+            val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE,secretKey(),GCMParameterSpec(128,Base64.decode(parts[0],Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(parts[1],Base64.NO_WRAP)),Charsets.UTF_8)
+        } catch(_:Exception) { "" }
     }
 
     private fun secretKey():SecretKey {
