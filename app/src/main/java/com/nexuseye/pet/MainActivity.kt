@@ -256,7 +256,7 @@ class MainActivity : Activity() {
         filters.addView(modality, LinearLayout.LayoutParams(-1, dp(48)))
         filters.addView(text("Сортировка", 12f, Color.rgb(190,205,225), true))
         val sort = Spinner(this)
-        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст", "Популярность (7 дней)").map{tr(it)})
+        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст", "Популярность за выбранный период").map{tr(it)})
         filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
         root.addView(filters)
         addGap(root, 8)
@@ -383,9 +383,9 @@ class MainActivity : Activity() {
             details.addView(button("Открыть выбранный источник ↗", {
                 val query=java.net.URLEncoder.encode(name+" "+id,"UTF-8")
                 val url=when(sourceSpinner.selectedItemPosition){
-                    0 -> "https://artificialanalysis.ai/models"
-                    1 -> "https://arena.ai/leaderboard"
-                    2 -> "https://livebench.ai/"
+                    0 -> "https://www.google.com/search?q="+java.net.URLEncoder.encode("site:artificialanalysis.ai/models "+name,"UTF-8")
+                    1 -> "https://www.google.com/search?q="+java.net.URLEncoder.encode("site:arena.ai "+name+" leaderboard","UTF-8")
+                    2 -> "https://www.google.com/search?q="+java.net.URLEncoder.encode("site:livebench.ai "+name,"UTF-8")
                     3 -> "https://huggingface.co/models?search="+java.net.URLEncoder.encode(id.substringBefore('/'),"UTF-8")
                     else -> "https://www.reddit.com/search/?q="+query
                 }
