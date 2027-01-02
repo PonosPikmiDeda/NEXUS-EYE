@@ -252,13 +252,15 @@ class MainActivity : Activity() {
         filters.addView(modality, LinearLayout.LayoutParams(-1, dp(48)))
         filters.addView(text("Популярность за период", 12f, Color.rgb(190,205,225), true))
         val popularityPeriod = Spinner(this)
-        popularityPeriod.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Не учитывать", "7 дней", "30 дней", "90 дней", "365 дней").map{tr(it)})
+        popularityPeriod.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Не учитывать", "7 дней", "30 дней", "90 дней", "365 дней", "За всё время").map{tr(it)})
         filters.addView(popularityPeriod, LinearLayout.LayoutParams(-1, dp(48)))
         filters.addView(text("Сортировка", 12f, Color.rgb(190,205,225), true))
         val sort = Spinner(this)
         sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст").map{tr(it)})
         filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
         root.addView(filters)
+        addGap(root, 6)
+        root.addView(button("Сбросить все фильтры", { search.setText(""); maxInput.setText(""); maxOutput.setText(""); minContext.setText(""); freeOnly.isChecked=false; special.setSelection(0); modality.setSelection(0); sort.setSelection(0); popularityPeriod.setSelection(0) }))
         addGap(root, 8)
 
         val explain = card()
@@ -494,8 +496,8 @@ class MainActivity : Activity() {
         popularityPeriod.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if(position in 1..4) {
-                    rankingStatus.text = "Загружаю популярность за ${intArrayOf(7,30,90,365)[position-1]} дней…"
+                if(position in 1..5) {
+                    rankingStatus.text = if(position==5) "Загружаю рейтинг за всё время…" else "Загружаю популярность за ${intArrayOf(7,30,90,365)[position-1]} дней…"
                     loadPopularity(position-1, rankingStatus, popularity, popularIds, models, ::render)
                 } else {
                     synchronized(popularity) { popularity.clear(); popularIds.clear() }
@@ -580,20 +582,40 @@ class MainActivity : Activity() {
         synchronized(totals) { totals.clear(); ids.clear() }
         worker.execute {
             try {
-                val days=intArrayOf(7,30,90,365)[periodIndex.coerceIn(0,3)]
-                val endCal=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));endCal.add(java.util.Calendar.DAY_OF_YEAR,-1)
-                val fmt=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}
-                val end=fmt.format(endCal.time);endCal.add(java.util.Calendar.DAY_OF_YEAR,-(days-1));val start=fmt.format(endCal.time)
-                val conn=java.net.URL("https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=$start&end_date=$end").openConnection() as java.net.HttpURLConnection
-                conn.setRequestProperty("Authorization","Bearer ${cfg.key}");conn.connectTimeout=15000;conn.readTimeout=60000
-                val code=conn.responseCode
-                if(code in 200..299){
-                    val payload=org.json.JSONObject(conn.inputStream.bufferedReader().use{it.readText()});val rows=payload.optJSONArray("data")?:org.json.JSONArray()
-                    synchronized(totals){totals.clear();ids.clear();for(i in 0 until rows.length()){val row=rows.getJSONObject(i);val id=row.optString("model_permaslug");if(id!="other"){totals[id]=(totals[id]?:0L)+(row.optString("total_tokens").toLongOrNull()?:0L);ids.add(id)}}}
-                    val meta=payload.optJSONObject("meta")
-                    status.post{status.text="Источник OpenRouter Rankings · $days дней · до ${meta?.optString("end_date") ?: end} UTC. Учитываются модели, попавшие в ежедневный топ-50; популярность = токены, не качество.";done()}
-                } else status.post{status.text="Рейтинг недоступен: HTTP $code";done()}
-                conn.disconnect()
+                val utc=java.util.TimeZone.getTimeZone("UTC")
+                val fmt=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=utc}
+                val endCal=java.util.Calendar.getInstance(utc).apply{add(java.util.Calendar.DAY_OF_YEAR,-1)}
+                val endDate=endCal.time
+                val startCal=java.util.Calendar.getInstance(utc)
+                val periodLabel:String
+                if(periodIndex==4){startCal.set(2025,java.util.Calendar.JANUARY,1,0,0,0);startCal.set(java.util.Calendar.MILLISECOND,0);periodLabel="за всё время (с 01.01.2025)"}
+                else{val days=intArrayOf(7,30,90,365)[periodIndex.coerceIn(0,3)];startCal.time=endDate;startCal.add(java.util.Calendar.DAY_OF_YEAR,-(days-1));periodLabel="$days дней"}
+                val startDate=startCal.time
+                val allTotals=mutableMapOf<String,Long>()
+                var cursor=java.util.Calendar.getInstance(utc).apply{time=startDate}
+                var failedCode=0
+                while(!cursor.time.after(endDate)){
+                    val chunkStart=cursor.time
+                    val chunkEndCal=java.util.Calendar.getInstance(utc).apply{time=chunkStart;add(java.util.Calendar.DAY_OF_YEAR,365)}
+                    if(chunkEndCal.time.after(endDate))chunkEndCal.time=endDate
+                    val start=fmt.format(chunkStart);val end=fmt.format(chunkEndCal.time)
+                    val conn=java.net.URL("https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=$start&end_date=$end").openConnection() as java.net.HttpURLConnection
+                    conn.setRequestProperty("Authorization","Bearer ${cfg.key}");conn.connectTimeout=15000;conn.readTimeout=60000
+                    val code=conn.responseCode
+                    if(code !in 200..299){failedCode=code;conn.disconnect();break}
+                    val payload=org.json.JSONObject(conn.inputStream.bufferedReader().use{it.readText()})
+                    val rows=payload.optJSONArray("data")?:org.json.JSONArray()
+                    for(i in 0 until rows.length()){
+                        val row=rows.getJSONObject(i);val id=row.optString("model_permaslug").trim().lowercase()
+                        if(id.isNotBlank()&&id!="other")allTotals[id]=(allTotals[id]?:0L)+(row.optString("total_tokens").toLongOrNull()?:0L)
+                    }
+                    conn.disconnect()
+                    cursor=java.util.Calendar.getInstance(utc).apply{time=chunkEndCal.time;add(java.util.Calendar.DAY_OF_YEAR,1)}
+                }
+                if(failedCode==0){
+                    synchronized(totals){totals.clear();ids.clear();allTotals.forEach{(id,value)->totals[id]=value;ids.add(id)}}
+                    status.post{status.text="OpenRouter Rankings · $periodLabel · ${allTotals.size} моделей с данными · до ${fmt.format(endDate)} UTC. Включены только ежедневные топ-50; токены показывают трафик, не качество.";done()}
+                }else status.post{status.text="Рейтинг недоступен: HTTP $failedCode. Старые данные не используются.";done()}
             }catch(e:Exception){status.post{status.text="Ошибка рейтинга: ${e.message}";done()}}
         }
     }
