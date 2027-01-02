@@ -22,10 +22,10 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun bg(color: Int, radius: Int = 18): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
-    private fun text(value: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) =
-        TextView(this).apply { text = value; textSize = size; setTextColor(color); if (bold) setTypeface(null, Typeface.BOLD) }
+    private fun tr(value: String): String { val l=prefs.getString("app_language","ru"); if(l=="ru") return value; val map=if(l=="de") mapOf("Язык приложения" to "App-Sprache","Модули и функции" to "Module & Funktionen","Разрешения Android" to "Android-Berechtigungen","Показать питомца" to "Begleiter anzeigen","Скрыть питомца" to "Begleiter ausblenden","Все модели · OpenRouter" to "Alle Modelle · OpenRouter","ФИЛЬТРЫ КАТАЛОГА" to "KATALOGFILTER","Популярность (7 дней)" to "Beliebtheit (7 Tage)","Только популярные" to "Nur beliebte","Интересные возможности" to "Besondere Funktionen","Вызов инструментов" to "Tool-Aufrufe","Большой контекст (128K+)" to "Großer Kontext (128K+)","Новые за 30 дней" to "Neu in 30 Tagen","Мультимодальные" to "Multimodal","Сохранить язык" to "Sprache speichern","Русский" to "Russisch","← Назад" to "← Zurück") else mapOf("Язык приложения" to "App language","Модули и функции" to "Modules & features","Разрешения Android" to "Android permissions","Показать питомца" to "Show pet","Скрыть питомца" to "Hide pet","Все модели · OpenRouter" to "All models · OpenRouter","ФИЛЬТРЫ КАТАЛОГА" to "CATALOG FILTERS","Популярность (7 дней)" to "Popularity (7 days)","Только популярные" to "Popular only","Интересные возможности" to "Special capabilities","Вызов инструментов" to "Tool calling","Большой контекст (128K+)" to "Long context (128K+)","Новые за 30 дней" to "Added in 30 days","Мультимодальные" to "Multimodal","Сохранить язык" to "Save language","Русский" to "Russian","← Назад" to "← Back"); return map[value] ?: value }
+    private fun text(value: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) = TextView(this).apply { text = tr(value); textSize = size; setTextColor(color); if (bold) setTypeface(null, Typeface.BOLD) }
     private fun button(label: String, action: () -> Unit, primary: Boolean = false) = TextView(this).apply {
-        text = label; textSize = 15f; gravity = Gravity.CENTER; setTextColor(if (primary) Color.rgb(8,12,24) else Color.WHITE)
+        text = tr(label); textSize = 15f; gravity = Gravity.CENTER; setTextColor(if (primary) Color.rgb(8,12,24) else Color.WHITE)
         setTypeface(null, Typeface.BOLD); setPadding(dp(16), dp(15), dp(16), dp(15))
         background = bg(if (primary) Color.rgb(0,235,230) else Color.rgb(31,35,55), 15)
         isClickable = true; isFocusable = true; setOnClickListener { action() }
@@ -144,10 +144,22 @@ class MainActivity : Activity() {
         addGap(settings, 8)
         settings.addView(button("Модули и функции", { showModules() }))
         addGap(settings, 7)
+        settings.addView(button("Язык приложения", { showLanguageSettings() }))
+        addGap(settings, 7)
         settings.addView(button("Разрешения Android", { showPermissions() }))
         root.addView(settings)
         root.addView(text("NEXSUS VISION · ранняя сборка. Некоторые системные функции требуют отдельных разрешений и ещё проходят проверку на устройстве.", 11f, Color.rgb(135,150,175)))
     }
+    private fun showLanguageSettings() {
+        base("Язык приложения", "Выбери язык. Выбор сохраняется на устройстве.")
+        val codes=listOf("ru","en","de"); val spinner=Spinner(this)
+        spinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Русский","English","Deutsch"))
+        spinner.setSelection(codes.indexOf(prefs.getString("app_language","ru")).coerceAtLeast(0))
+        root.addView(spinner,LinearLayout.LayoutParams(-1,dp(52))); addGap(root,12)
+        root.addView(button("Сохранить язык",{prefs.edit().putString("app_language",codes[spinner.selectedItemPosition]).apply();showHome()},true))
+        addGap(root,8); root.addView(button("← Назад",{showHome()}))
+    }
+
     private fun showProviders() {
         base("Каталог интеллекта", "Одна лента моделей: выбирай конкретную модель, смотри её возможности и стоимость.")
         root.addView(button("Открыть полный каталог моделей", { showModelCatalog() }, true))
@@ -224,18 +236,23 @@ class MainActivity : Activity() {
         listOf(maxInput, maxOutput, minContext).forEach { field ->
             addGap(filters, 7); filters.addView(field, LinearLayout.LayoutParams(-1, dp(47)))
         }
+        val popularOnly = CheckBox(this).apply { text=tr("Только популярные"); setTextColor(Color.WHITE); buttonTintList=android.content.res.ColorStateList.valueOf(Color.rgb(0,235,230)) }
         val freeOnly = CheckBox(this).apply {
             text = "Только бесплатные модели"; setTextColor(Color.WHITE)
             buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0,235,230))
         }
-        addGap(filters, 5); filters.addView(freeOnly)
+        addGap(filters, 5); filters.addView(freeOnly); filters.addView(popularOnly)
+        filters.addView(text("Интересные возможности",12f,Color.rgb(190,205,225),true))
+        val special=Spinner(this)
+        special.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Любые","Reasoning","Вызов инструментов","Большой контекст (128K+)","Новые за 30 дней","Мультимодальные").map{tr(it)})
+        filters.addView(special,LinearLayout.LayoutParams(-1,dp(48)))
         filters.addView(text("Тип возможностей", 12f, Color.rgb(190,205,225), true))
         val modality = Spinner(this)
         modality.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Любые", "Текст", "Изображения", "Аудио", "Видео"))
         filters.addView(modality, LinearLayout.LayoutParams(-1, dp(48)))
         filters.addView(text("Сортировка", 12f, Color.rgb(190,205,225), true))
         val sort = Spinner(this)
-        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст"))
+        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст", "Популярность (7 дней)").map{tr(it)})
         filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
         root.addView(filters)
         addGap(root, 8)
@@ -269,6 +286,8 @@ class MainActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(list)
         val models = mutableListOf<org.json.JSONObject>()
+        val popularity=mutableMapOf<String,Long>(); val popularIds=mutableSetOf<String>()
+        val rankingStatus=text("Для рейтинга нужен подключённый OpenRouter с API-ключом.",11f,Color.rgb(165,180,205)); root.addView(rankingStatus)
 
         fun price(m: org.json.JSONObject, key: String): Double? =
             m.optJSONObject("pricing")?.optString(key)?.toDoubleOrNull()?.times(1_000_000.0)
@@ -366,7 +385,9 @@ class MainActivity : Activity() {
                 val outPrice = price(m, "completion")
                 val isFree = (inPrice ?: -1.0) == 0.0 && (outPrice ?: -1.0) == 0.0
                 val hasMode = wanted.isEmpty() || inputs?.toString()?.contains(wanted) == true || outputs?.toString()?.contains(wanted) == true
-                searchable.contains(q) && hasMode &&
+                val sp=m.optJSONArray("supported_parameters")?.toString()?.lowercase() ?: ""
+                val specialOk=when(special.selectedItemPosition){1->sp.contains("reasoning");2->sp.contains("tools");3->m.optLong("context_length",0L)>=128000L;4->m.optLong("created",0L)>=System.currentTimeMillis()/1000L-30L*86400L;5->inputs?.toString()?.let{it.contains("image")||it.contains("audio")||it.contains("video")}==true;else->true}
+                searchable.contains(q) && hasMode && specialOk && (!popularOnly.isChecked || popularIds.contains(m.optString("id"))) &&
                     (inputLimit == null || (inPrice != null && inPrice <= inputLimit)) &&
                     (outputLimit == null || (outPrice != null && outPrice <= outputLimit)) &&
                     (contextLimit <= 0L || m.optLong("context_length",0L) >= contextLimit) &&
@@ -376,6 +397,7 @@ class MainActivity : Activity() {
                 1 -> filtered.sortBy { price(it,"prompt") ?: Double.MAX_VALUE }
                 2 -> filtered.sortBy { price(it,"completion") ?: Double.MAX_VALUE }
                 3 -> filtered.sortByDescending { it.optLong("context_length",0L) }
+                4 -> filtered.sortByDescending { popularity[it.optString("id")] ?: 0L }
                 else -> filtered.sortBy { it.optString("name").lowercase() }
             }
             status.text = "Найдено: ${filtered.size} · В каталоге: ${models.size}"
@@ -409,6 +431,8 @@ class MainActivity : Activity() {
         search.addTextChangedListener(watcher)
         listOf(maxInput,maxOutput,minContext).forEach { it.addTextChangedListener(watcher) }
         freeOnly.setOnCheckedChangeListener { _, _ -> render() }
+        popularOnly.setOnCheckedChangeListener { _, _ -> render() }
+        special.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener { override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}; override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){render()} }
         modality.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
@@ -419,6 +443,15 @@ class MainActivity : Activity() {
         }
         worker.execute {
             try {
+                val cfg=AiConnection.read(this)
+                if(cfg!=null && cfg.name.startsWith("OpenRouter") && cfg.key.isNotBlank()) try {
+                    val cal=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")); cal.add(java.util.Calendar.DAY_OF_YEAR,-1)
+                    val fmt=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}; val end=fmt.format(cal.time); cal.add(java.util.Calendar.DAY_OF_YEAR,-6); val start=fmt.format(cal.time)
+                    val rc=java.net.URL("https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=$start&end_date=$end").openConnection() as java.net.HttpURLConnection
+                    rc.setRequestProperty("Authorization","Bearer ${cfg.key}"); rc.connectTimeout=15000; rc.readTimeout=25000
+                    val code=rc.responseCode
+                    if(code in 200..299){val rows=org.json.JSONObject(rc.inputStream.bufferedReader().use{it.readText()}).optJSONArray("data")?:org.json.JSONArray();for(i in 0 until rows.length()){val row=rows.getJSONObject(i);val id=row.optString("model_permaslug");if(id!="other"){popularity[id]=(popularity[id]?:0L)+(row.optString("total_tokens").toLongOrNull()?:0L);popularIds.add(id)}};rankingStatus.post{rankingStatus.text="Рейтинг по объёму токенов OpenRouter за последние 7 завершённых дней; это не оценка качества."}} else rankingStatus.post{rankingStatus.text="Рейтинг недоступен (HTTP $code). Проверь API-ключ."};rc.disconnect()
+                } catch(e:Exception){rankingStatus.post{rankingStatus.text="Не удалось загрузить популярность: ${e.message}"}}
                 val connection = java.net.URL("https://openrouter.ai/api/v1/models?output_modalities=all&limit=1000").openConnection() as java.net.HttpURLConnection
                 connection.connectTimeout = 20000; connection.readTimeout = 45000
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
