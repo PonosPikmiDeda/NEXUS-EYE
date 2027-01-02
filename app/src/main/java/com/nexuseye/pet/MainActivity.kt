@@ -144,6 +144,8 @@ class MainActivity : Activity() {
         addGap(settings, 8)
         settings.addView(button("Модули и функции", { showModules() }))
         addGap(settings, 7)
+        settings.addView(button("Каталог информации", { showInformationCatalog() }))
+        addGap(settings, 7)
         settings.addView(button("Язык приложения", { showLanguageSettings() }))
         addGap(settings, 7)
         settings.addView(button("Разрешения Android", { showPermissions() }))
@@ -163,6 +165,8 @@ class MainActivity : Activity() {
     private fun showProviders() {
         base("Каталог интеллекта", "Одна лента моделей: выбирай конкретную модель, смотри её возможности и стоимость.")
         root.addView(button("Открыть полный каталог моделей", { showModelCatalog() }, true))
+        addGap(root, 8)
+        root.addView(button("Открыть каталог информации", { showInformationCatalog() }))
         addGap(root, 9)
         root.addView(button("Подключить свой OpenAI-совместимый сервер", {
             showProviderForm(AiConnection.Provider("Свой сервер", "", "", "Собственный endpoint и модель"))
@@ -573,6 +577,41 @@ class MainActivity : Activity() {
         addGap(root,8);root.addView(button("← К каталогу",{showModelCatalog()}))
     }
 
+    private fun showInformationCatalog() {
+        base("Каталог информации", "Отдельный справочник по моделям, рейтингам, ценам и возможностям ИИ.")
+        fun section(title:String, body:String, links:List<Pair<String,String>> = emptyList()) {
+            val item=card()
+            item.addView(text(title,16f,Color.WHITE,true)); addGap(item,6)
+            item.addView(text(body,12f,Color.rgb(195,207,225)))
+            links.forEach { (label,url) ->
+                addGap(item,5)
+                item.addView(button("$label ↗", { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }))
+            }
+            root.addView(item)
+        }
+        section("Как выбирать модель",
+            "Смотри на задачу, цену входа и выхода, размер контекста, форматы ввода/вывода и поддержку инструментов. Большой контекст не означает автоматически высокое качество.")
+        section("Цена и бесплатный доступ",
+            "Цена обычно указана за 1 миллион входных и выходных токенов. Нулевая цена в каталоге не гарантирует постоянную доступность: действуют квоты OpenRouter и ограничения конкретного провайдера.",
+            listOf("Цены OpenRouter" to "https://openrouter.ai/pricing","Лимиты и ошибки API" to "https://openrouter.ai/docs/api_reference/limits"))
+        section("Популярность и рейтинг",
+            "Рейтинг OpenRouter измеряет объём обработанных токенов, а не качество, точность или скорость. API возвращает только 50 самых используемых публичных моделей на каждый день плюс общую строку other. Модель вне ежедневного топ‑50 может не попасть в статистику. Варианты :free и другие варианты учитываются отдельно.",
+            listOf("Рейтинг OpenRouter" to "https://openrouter.ai/rankings","Документация Rankings API" to "https://openrouter.ai/docs/cookbook/administration/data-api"))
+        section("Контекст и модальности",
+            "Контекст — максимальный объём информации в одном запросе, а не постоянная память. Модальности показывают, какие типы данных модель принимает и выдаёт: текст, изображения, аудио или видео. Поддержка зависит от конкретного маршрута провайдера.")
+        section("Инструменты и агенты",
+            "Поддержка tools/function calling позволяет модели запрашивать вызов функций. Это не означает, что сама модель получает доступ к телефону или файлам: действия выполняет приложение через отдельные разрешения и проверки.")
+        section("Независимые тесты и отзывы",
+            "Внешние площадки используют разные методики и наборы задач. Сравнивай дату теста, версию модели, условия и тип оценки. Ссылки открывают источники; приложение не выдаёт их оценки за собственные результаты.",
+            listOf("Artificial Analysis" to "https://artificialanalysis.ai/","Arena Leaderboard" to "https://arena.ai/leaderboard","LiveBench" to "https://livebench.ai/","Hugging Face" to "https://huggingface.co/models","Reddit" to "https://www.reddit.com/r/LocalLLaMA/"))
+        section("Суффиксы моделей",
+            ":free — бесплатный вариант с отдельными квотами. :batch — асинхронная пакетная обработка. :nitro — приоритет скорости маршрутизации. :floor — приоритет низкой цены. :exacto — маршрутизация с упором на надёжность инструментов. Проверяй доступность конкретного варианта в каталоге.",
+            listOf("Официальное описание вариантов" to "https://openrouter.ai/docs/guides/routing/model-variants/overview"))
+        root.addView(button("Открыть каталог моделей", { showModelCatalog() }, true))
+        addGap(root,8)
+        root.addView(button("← Назад", { showHome() }))
+    }
+
     private fun showModelReferenceGuide() {
         base("Суффиксы и источники","Объяснения относятся к OpenRouter. Не каждый суффикс доступен у каждой модели.")
         val c=card()
@@ -683,14 +722,27 @@ class MainActivity : Activity() {
                 }
                 val rankedModels=mutableMapOf<String,Long>()
                 fun norm(value:String)=value.trim().lowercase().removeSuffix("/")
+                fun modelKeys(value:String):Set<String> {
+                    val key=norm(value)
+                    if(key.isBlank()) return emptySet()
+                    val noVariant=key.substringBefore(':')
+                    return setOf(key,noVariant).filter{it.isNotBlank()}.toSet()
+                }
                 for(model in models) {
                     val id=norm(model.optString("id"))
                     val canonical=norm(model.optString("canonical_slug"))
-                    val exact=allTotals[id] ?: allTotals[canonical]
-                    val best=exact ?: allTotals.entries.filter { (rankId,_) ->
-                        rankId.startsWith(id+"-") || (canonical.isNotBlank() && rankId.startsWith(canonical+"-"))
-                    }.sumOf { it.value }.takeIf { it>0L }
-                    if(id.isNotBlank() && best!=null && best>0L) rankedModels[id]=best
+                    val keys=modelKeys(id)+modelKeys(canonical)
+                    val matches=allTotals.entries.filter { (rankId,_) ->
+                        val rankBase=rankId.substringBefore(':')
+                        keys.any { key ->
+                            rankId==key || rankBase==key ||
+                            rankId.startsWith(key+"-") ||
+                            rankBase.startsWith(key+"-") ||
+                            key.startsWith(rankBase+"-")
+                        }
+                    }
+                    val best=matches.sumOf{it.value}.takeIf{it>0L}
+                    if(id.isNotBlank() && best!=null) rankedModels[id]=best
                 }
                 synchronized(totals) {
                     totals.clear()
