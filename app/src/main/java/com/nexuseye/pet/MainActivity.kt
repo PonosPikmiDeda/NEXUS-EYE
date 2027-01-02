@@ -305,7 +305,31 @@ class MainActivity : Activity() {
         val models = mutableListOf<org.json.JSONObject>()
         val popularity=mutableMapOf<String,Long>(); val popularIds=mutableSetOf<String>()
         val compareSelected = linkedMapOf<String, org.json.JSONObject>()
-        val rankingStatus=text("Для рейтинга нужен подключённый OpenRouter с API-ключом.",11f,Color.rgb(165,180,205)); root.addView(rankingStatus)
+        val rankingStatus=text("Для рейтинга нужен отдельный API-ключ OpenRouter.",11f,Color.rgb(165,180,205)); root.addView(rankingStatus)
+        addGap(root,5)
+        root.addView(button("🔑 Настроить ключ рейтинга", {
+            val field=EditText(this).apply {
+                hint="sk-or-v1-…"
+                setSingleLine(true)
+                inputType=129
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.GRAY)
+                background=bg(Color.rgb(31,35,55))
+                setPadding(dp(12),dp(10),dp(12),dp(10))
+                setText(AiConnection.readRankingsKey(this@MainActivity))
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Ключ OpenRouter для популярности")
+                .setMessage("Этот ключ используется только для загрузки рейтинга. Он хранится отдельно в зашифрованном виде и не меняет выбранную модель или провайдера.")
+                .setView(field)
+                .setNegativeButton("Отмена",null)
+                .setPositiveButton("Сохранить") { _,_ ->
+                    AiConnection.saveRankingsKey(this,field.text.toString())
+                    rankingStatus.text=if(field.text.toString().isBlank()) "Ключ рейтинга очищен." else "Ключ сохранён. Выбери период или нажми «Обновить популярность»."
+                    val p=popularityPeriod.selectedItemPosition
+                    if(p in 1..5 && field.text.toString().isNotBlank()) loadPopularity(p-1,rankingStatus,popularity,popularIds,models,::render)
+                }.show()
+        }))
         addGap(root,5)
         root.addView(button("↻  Обновить популярность", {
             val p=popularityPeriod.selectedItemPosition
@@ -639,8 +663,11 @@ class MainActivity : Activity() {
 
     private fun loadPopularity(periodIndex:Int, status:TextView, totals:MutableMap<String,Long>, ids:MutableSet<String>, models:List<org.json.JSONObject>, done:()->Unit) {
         val cfg=AiConnection.read(this)
-        if(cfg==null || !cfg.name.startsWith("OpenRouter") || cfg.key.isBlank()) {
-            status.text="Нужен действующий API-ключ OpenRouter. Открой «Подключить / сменить ИИ» и проверь подключение."
+        val rankingsKey=AiConnection.readRankingsKey(this).ifBlank {
+            if(cfg?.name?.startsWith("OpenRouter")==true) cfg.key else ""
+        }
+        if(rankingsKey.isBlank()) {
+            status.text="Не задан отдельный ключ OpenRouter для рейтинга. Нажми «Настроить ключ рейтинга»."
             done()
             return
         }
@@ -681,7 +708,7 @@ class MainActivity : Activity() {
                         connectTimeout=20000
                         readTimeout=60000
                         useCaches=false
-                        setRequestProperty("Authorization","Bearer ${cfg.key.trim()}")
+                        setRequestProperty("Authorization","Bearer ${rankingsKey.trim()}")
                         setRequestProperty("Accept","application/json")
                         setRequestProperty("X-OpenRouter-Title","NEXSUS VISION")
                     }
