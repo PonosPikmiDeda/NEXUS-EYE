@@ -435,7 +435,7 @@ class MainActivity : Activity() {
                     (!freeOnly.isChecked || isFree)
             }.toMutableList()
             if(popularityPeriod.selectedItemPosition > 0) {
-                filtered.sortByDescending { popularity[it.optString("id")] ?: 0L }
+                filtered.sortWith(compareByDescending<org.json.JSONObject> { popularity[it.optString("id").trim().lowercase()] ?: popularity[it.optString("canonical_slug").trim().lowercase()] ?: 0L }.thenBy { it.optString("name").lowercase() })
             } else when(sort.selectedItemPosition) {
                 1 -> filtered.sortBy { price(it,"prompt") ?: Double.MAX_VALUE }
                 2 -> filtered.sortBy { price(it,"completion") ?: Double.MAX_VALUE }
