@@ -256,14 +256,17 @@ class MainActivity : Activity() {
         val modality = Spinner(this)
         modality.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Любые", "Текст", "Изображения", "Аудио", "Видео"))
         filters.addView(modality, LinearLayout.LayoutParams(-1, dp(48)))
-        filters.addView(text("Популярность за период", 12f, Color.rgb(190,205,225), true))
-        val popularityPeriod = Spinner(this)
-        popularityPeriod.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Не учитывать", "7 дней", "30 дней", "90 дней", "365 дней", "За всё время").map{tr(it)})
-        filters.addView(popularityPeriod, LinearLayout.LayoutParams(-1, dp(48)))
-        filters.addView(text("Сортировка", 12f, Color.rgb(190,205,225), true))
+        filters.addView(text("Сортировать по", 12f, Color.rgb(190,205,225), true))
         val sort = Spinner(this)
-        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст").map{tr(it)})
+        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Названию", "Цене входа · дешевле", "Цене выхода · дешевле", "Контекст · больше", "Популярности").map{tr(it)})
         filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
+        val popularityLabel = text("Период популярности", 12f, Color.rgb(190,205,225), true)
+        val popularityPeriod = Spinner(this)
+        popularityPeriod.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("7 дней", "30 дней", "90 дней", "365 дней", "За всё время").map{tr(it)})
+        filters.addView(popularityLabel)
+        filters.addView(popularityPeriod, LinearLayout.LayoutParams(-1, dp(48)))
+        popularityLabel.visibility = View.GONE
+        popularityPeriod.visibility = View.GONE
         lateinit var filtersToggle: TextView
         filtersToggle=button("Свернуть фильтры  ▴", {
             filters.visibility=if(filters.visibility==View.VISIBLE) View.GONE else View.VISIBLE
@@ -273,7 +276,7 @@ class MainActivity : Activity() {
         addGap(root, 5)
         root.addView(filters)
         addGap(root, 6)
-        root.addView(button("Сбросить все фильтры", { search.setText(""); maxInput.setText(""); maxOutput.setText(""); minContext.setText(""); freeOnly.isChecked=false; special.setSelection(0); modality.setSelection(0); sort.setSelection(0); popularityPeriod.setSelection(0) }))
+        root.addView(button("Сбросить все фильтры", { search.setText(""); maxInput.setText(""); maxOutput.setText(""); minContext.setText(""); freeOnly.isChecked=false; special.setSelection(0); modality.setSelection(0); sort.setSelection(0); popularityPeriod.setSelection(0); popularityLabel.visibility=View.GONE; popularityPeriod.visibility=View.GONE }))
         addGap(root, 8)
 
         val explain = card()
@@ -305,40 +308,16 @@ class MainActivity : Activity() {
         val models = mutableListOf<org.json.JSONObject>()
         val popularity=mutableMapOf<String,Long>(); val popularIds=mutableSetOf<String>()
         val compareSelected = linkedMapOf<String, org.json.JSONObject>()
-        val rankingStatus=text("Для рейтинга нужен отдельный API-ключ OpenRouter.",11f,Color.rgb(165,180,205)); root.addView(rankingStatus)
+        val rankingStatus=text("Популярность загружается автоматически через подключение OpenRouter.",11f,Color.rgb(165,180,205)); root.addView(rankingStatus)
         lateinit var renderCallback: () -> Unit
         addGap(root,5)
-        root.addView(button("🔑 Настроить ключ рейтинга", {
-            val field=EditText(this).apply {
-                hint="sk-or-v1-…"
-                setSingleLine(true)
-                inputType=129
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
-                background=bg(Color.rgb(31,35,55))
-                setPadding(dp(12),dp(10),dp(12),dp(10))
-                setText(AiConnection.readRankingsKey(this@MainActivity))
-            }
-            AlertDialog.Builder(this)
-                .setTitle("Ключ OpenRouter для популярности")
-                .setMessage("Этот ключ используется только для загрузки рейтинга. Он хранится отдельно в зашифрованном виде и не меняет выбранную модель или провайдера.")
-                .setView(field)
-                .setNegativeButton("Отмена",null)
-                .setPositiveButton("Сохранить") { _,_ ->
-                    AiConnection.saveRankingsKey(this,field.text.toString())
-                    rankingStatus.text=if(field.text.toString().isBlank()) "Ключ рейтинга очищен." else "Ключ сохранён. Выбери период или нажми «Обновить популярность»."
-                    val p=popularityPeriod.selectedItemPosition
-                    if(p in 1..5 && field.text.toString().isNotBlank()) loadPopularity(p-1,rankingStatus,popularity,popularIds,models,renderCallback)
-                }.show()
+        root.addView(button("↻  Обновить популярность", {
+            if(sort.selectedItemPosition==4) {
+                rankingStatus.text="Обновляю популярность…"
+                loadPopularity(popularityPeriod.selectedItemPosition,rankingStatus,popularity,popularIds,models,renderCallback)
+            } else rankingStatus.text="Сначала выбери «Популярности» в поле «Сортировать по»."
         }))
         addGap(root,5)
-        root.addView(button("↻  Обновить популярность", {
-            val p=popularityPeriod.selectedItemPosition
-            if(p in 1..5) {
-                rankingStatus.text="Обновляю рейтинг…"
-                loadPopularity(p-1,rankingStatus,popularity,popularIds,models,renderCallback)
-            } else rankingStatus.text="Сначала выбери период популярности."
-        }))
         val compareButton=button("⚖  СРАВНИТЬ МОДЕЛИ  ·  0/4", { showComparison(compareSelected.values.toList()) }, true)
         root.addView(compareButton)
         addGap(root,6)
@@ -480,12 +459,11 @@ class MainActivity : Activity() {
                     (contextLimit <= 0L || m.optLong("context_length",0L) >= contextLimit) &&
                     (!freeOnly.isChecked || isFree)
             }.toMutableList()
-            if(popularityPeriod.selectedItemPosition > 0) {
-                filtered.sortWith(compareByDescending<org.json.JSONObject> { popularity[it.optString("id").trim().lowercase()] ?: popularity[it.optString("canonical_slug").trim().lowercase()] ?: 0L }.thenBy { it.optString("name").lowercase() })
-            } else when(sort.selectedItemPosition) {
+            when(sort.selectedItemPosition) {
                 1 -> filtered.sortBy { price(it,"prompt") ?: Double.MAX_VALUE }
                 2 -> filtered.sortBy { price(it,"completion") ?: Double.MAX_VALUE }
                 3 -> filtered.sortByDescending { it.optLong("context_length",0L) }
+                4 -> filtered.sortWith(compareByDescending<org.json.JSONObject> { popularity[it.optString("id").trim().lowercase()] ?: popularity[it.optString("canonical_slug").trim().lowercase()] ?: 0L }.thenBy { it.optString("name").lowercase() })
                 else -> filtered.sortBy { it.optString("name").lowercase() }
             }
             status.text = "Найдено: ${filtered.size} · В каталоге: ${models.size}"
@@ -519,8 +497,8 @@ class MainActivity : Activity() {
                         else -> "$rankValue токенов"
                     }
                     modelCard.addView(text("🔥 Популярность · $rankLabel",10f,Color.rgb(80,230,180),true))
-                } else if(popularityPeriod.selectedItemPosition>0) {
-                    val periodShort=listOf("","7д","30д","90д","365д","всё время")[popularityPeriod.selectedItemPosition]
+                } else if(sort.selectedItemPosition==4) {
+                    val periodShort=listOf("7д","30д","90д","365д","всё время")[popularityPeriod.selectedItemPosition]
                     modelCard.addView(text("🔥 $periodShort · нет данных",10f,Color.rgb(165,180,205)))
                 }
                 addGap(modelCard,7)
@@ -552,18 +530,27 @@ class MainActivity : Activity() {
         }
         sort.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val showPopularity=position==4
+                popularityLabel.visibility=if(showPopularity) View.VISIBLE else View.GONE
+                popularityPeriod.visibility=if(showPopularity) View.VISIBLE else View.GONE
+                if(showPopularity) {
+                    val p=popularityPeriod.selectedItemPosition
+                    rankingStatus.text=if(p==4) "Загружаю популярность за всё время…" else "Загружаю популярность за ${intArrayOf(7,30,90,365)[p]} дней…"
+                    loadPopularity(p,rankingStatus,popularity,popularIds,models,renderCallback)
+                } else {
+                    synchronized(popularity) { popularity.clear(); popularIds.clear() }
+                    rankingStatus.text="Выбери сортировку «Популярности», чтобы загрузить рейтинг."
+                    render()
+                }
+            }
         }
         popularityPeriod.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if(position in 1..5) {
-                    rankingStatus.text = if(position==5) "Загружаю рейтинг за всё время…" else "Загружаю популярность за ${intArrayOf(7,30,90,365)[position-1]} дней…"
-                    loadPopularity(position-1, rankingStatus, popularity, popularIds, models, renderCallback)
-                } else {
-                    synchronized(popularity) { popularity.clear(); popularIds.clear() }
-                    rankingStatus.text = "Сортировка по популярности выключена."
-                    render()
+                if(sort.selectedItemPosition==4) {
+                    rankingStatus.text=if(position==4) "Загружаю популярность за всё время…" else "Загружаю популярность за ${intArrayOf(7,30,90,365)[position]} дней…"
+                    loadPopularity(position,rankingStatus,popularity,popularIds,models,renderCallback)
                 }
             }
         }
