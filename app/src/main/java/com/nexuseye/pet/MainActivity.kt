@@ -219,6 +219,8 @@ class MainActivity : Activity() {
             background = bg(Color.rgb(31,35,55)); setPadding(dp(13),dp(12),dp(13),dp(12))
         }
         root.addView(search, LinearLayout.LayoutParams(-1, dp(50)))
+        addGap(root, 6)
+        root.addView(button("Очистить поиск  ×", { search.setText("") }))
         addGap(root, 10)
 
         val filters = card()
@@ -258,6 +260,12 @@ class MainActivity : Activity() {
         val sort = Spinner(this)
         sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст").map{tr(it)})
         filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
+        val filtersToggle=button("Свернуть фильтры  ▴", {
+            filters.visibility=if(filters.visibility==View.VISIBLE) View.GONE else View.VISIBLE
+            (it as? TextView)?.text=if(filters.visibility==View.VISIBLE) "Свернуть фильтры  ▴" else "Показать фильтры  ▾"
+        })
+        root.addView(filtersToggle)
+        addGap(root, 5)
         root.addView(filters)
         addGap(root, 6)
         root.addView(button("Сбросить все фильтры", { search.setText(""); maxInput.setText(""); maxOutput.setText(""); minContext.setText(""); freeOnly.isChecked=false; special.setSelection(0); modality.setSelection(0); sort.setSelection(0); popularityPeriod.setSelection(0) }))
@@ -293,6 +301,14 @@ class MainActivity : Activity() {
         val popularity=mutableMapOf<String,Long>(); val popularIds=mutableSetOf<String>()
         val compareSelected = linkedMapOf<String, org.json.JSONObject>()
         val rankingStatus=text("Для рейтинга нужен подключённый OpenRouter с API-ключом.",11f,Color.rgb(165,180,205)); root.addView(rankingStatus)
+        addGap(root,5)
+        root.addView(button("↻  Обновить популярность", {
+            val p=popularityPeriod.selectedItemPosition
+            if(p in 1..5) {
+                rankingStatus.text="Обновляю рейтинг…"
+                loadPopularity(p-1,rankingStatus,popularity,popularIds,models,::render)
+            } else rankingStatus.text="Сначала выбери период популярности."
+        }))
         val compareButton=button("⚖  СРАВНИТЬ МОДЕЛИ  ·  0/4", { showComparison(compareSelected.values.toList()) }, true)
         root.addView(compareButton)
         addGap(root,6)
@@ -464,6 +480,16 @@ class MainActivity : Activity() {
                 modelCard.addView(text(id,11f,Color.rgb(0,235,230))); addGap(modelCard,6)
                 modelCard.addView(text("Вход: ${money(price(m,"prompt"))} / 1M   ·   Выход: ${money(price(m,"completion"))} / 1M",12f,Color.rgb(205,214,232)))
                 modelCard.addView(text("Контекст: ${if(context>0) String.format(java.util.Locale.US,"%,d",context) else "—"} · Инструменты: ${if(tools) "да" else "не указано"}",11f,Color.rgb(165,180,205)))
+                val rankValue=popularity[id.trim().lowercase()] ?: popularity[m.optString("canonical_slug").trim().lowercase()]
+                if(rankValue!=null && rankValue>0L) {
+                    val rankLabel=when {
+                        rankValue>=1_000_000_000L -> String.format(java.util.Locale.US,"%.2f млрд токенов",rankValue/1_000_000_000.0)
+                        rankValue>=1_000_000L -> String.format(java.util.Locale.US,"%.2f млн токенов",rankValue/1_000_000.0)
+                        rankValue>=1_000L -> String.format(java.util.Locale.US,"%.1f тыс. токенов",rankValue/1_000.0)
+                        else -> "$rankValue токенов"
+                    }
+                    modelCard.addView(text("🔥 Популярность: $rankLabel",12f,Color.rgb(80,230,180),true))
+                }
                 addGap(modelCard,7)
                 modelCard.addView(button("Подробнее о модели", { showModelDetails(m) }))
                 modelCard.addView(button("Выбрать модель", {
