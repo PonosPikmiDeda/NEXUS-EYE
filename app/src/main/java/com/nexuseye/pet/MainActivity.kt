@@ -186,13 +186,19 @@ class MainActivity : Activity() {
             val k=key.text.toString()
             if(e.isBlank() || m.isBlank() || k.isBlank()) {
                 info.text="Заполни endpoint, модель и API-ключ."
-            } else if (p.name.startsWith("OpenRouter") && m != "openrouter/free" && !m.endsWith(":free")) {
-                info.text="FREE ONLY: OpenRouter принимает только openrouter/free или ID модели с суффиксом :free."
-            } else if (p.name.startsWith("Groq") && m != "openai/gpt-oss-20b") {
-                info.text="FREE ONLY: в этой сборке разрешена только openai/gpt-oss-20b. Перед использованием проверь, что она доступна в Free Plan Limits твоего аккаунта."
             } else {
-                try { AiConnection.save(this, AiConnection.Config(p.name,e,m,k)); showHome() }
-                catch(ex:Exception) { info.text="Не удалось безопасно сохранить ключ: ${ex.message}" }
+                val paid = p.name.startsWith("OpenRouter") && m != "openrouter/free" && !m.endsWith(":free")
+                val saveConfig: (Boolean) -> Unit = { approved ->
+                    try { AiConnection.save(this, AiConnection.Config(p.name,e,m,k,approved)); showHome() }
+                    catch(ex:Exception) { info.text="Не удалось безопасно сохранить ключ: ${ex.message}" }
+                }
+                if (paid) AlertDialog.Builder(this)
+                    .setTitle("Платная модель")
+                    .setMessage("Модель может списывать деньги за каждый запрос. Проверь цены и лимиты. Продолжать можно только с разрешения владельца платёжного аккаунта и взрослого.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Подтверждаю") { _, _ -> saveConfig(true) }
+                    .show()
+                else saveConfig(false)
             }
         }, true))
         addGap(root,8)
