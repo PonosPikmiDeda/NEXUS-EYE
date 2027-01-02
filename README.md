@@ -1,4 +1,4 @@
-# NEXUS EYE 1.0.0 — integration candidate
+# NEXSUS VISION 1.0.0 — integration candidate
 
 Native Android floating pet for Xiaomi Pad 8 Pro / HyperOS 3. Kotlin + Android Views/Canvas.
 
