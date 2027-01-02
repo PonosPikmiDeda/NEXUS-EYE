@@ -1,4 +1,4 @@
-# NEXUS EYE — Free AI and Local Qwen Guide
+# NEXSUS VISION — Free AI and Local Qwen Guide
 
 Last reviewed: 2027-01-02. Provider model availability and quotas can change; always verify the provider's current model/limits page before selecting a model.
 
@@ -17,7 +17,7 @@ Last reviewed: 2027-01-02. Provider model availability and quotas can change; al
 1. Open https://openrouter.ai/ and create an account.
 2. Do not buy credits and do not add a payment method.
 3. Create an API key at https://openrouter.ai/keys.
-4. In NEXUS EYE choose OpenRouter.
+4. In NEXSUS VISION choose OpenRouter.
 5. Recommended model field: `openrouter/free` (the Free Models Router selects from currently available free models), or a specific catalog model with `:free` suffix.
 6. Do not list paid models in fallback arrays. OpenRouter explicitly warns that a paid fallback will be billed even if the primary model is free.
 7. Test with a harmless message. Check the response model and provider activity log.
@@ -34,7 +34,7 @@ Official instructions:
 1. Open https://console.groq.com/ and create an account.
 2. Stay on the Free plan. Do not add a payment method or upgrade to Developer.
 3. Create an API key in the console.
-4. In NEXUS EYE use endpoint `https://api.groq.com/openai/v1`.
+4. In NEXSUS VISION use endpoint `https://api.groq.com/openai/v1`.
 5. Select a model only after checking the Free Plan Limits table for your account. The model catalog's paid pricing table is not proof that a model is free.
 6. If the account returns 429 or the free quota is exhausted, route to local Qwen; do not upgrade.
 
@@ -71,7 +71,7 @@ Official instructions:
 - Qwen 4B-class GGUF: evaluate only after measuring available RAM, context size, temperature and tokens/second.
 - Q4 quantization is a practical starting point, but actual file sizes vary by checkpoint and quantization. Verify the exact GGUF file size before downloading.
 
-## NEXUS EYE cat visual-detail specification
+## NEXSUS VISION cat visual-detail specification
 
 - Silhouette: clear cat head with two distinct triangular ears, softly rounded cheeks, visible neck/chest and small paws.
 - Face: layered iris/pupil, eye glints, small nose, curved mouth, whiskers and optional cheek blush.
