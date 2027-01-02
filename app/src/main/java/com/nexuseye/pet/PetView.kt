@@ -45,6 +45,12 @@ class PetView(context: Context, private val moveWindow: (Int, Int) -> Unit) : Vi
         if (features.liveReactions && now % 4700L < 35L) blinkUntil = now + 130L
         val bob = if (features.liveReactions && !dragging) sin(now / 480.0).toFloat() * s * .012f else 0f
         val y = cy + bob
+        val gaze = if (features.liveReactions) sin(now / 1700.0).toFloat() * s * .012f else 0f
+        val earFlick = if (features.liveReactions && now % 8300L < 220L) sin(now / 45.0).toFloat() * s * .018f else 0f
+
+        // Tail and paws are drawn behind the face so the silhouette reads as a small cat.
+        drawTail(canvas, cx, y, s, now)
+        drawPaws(canvas, cx, y, s)
 
         if (features.hologram) {
             stroke.color = theme.bubble
@@ -72,6 +78,18 @@ class PetView(context: Context, private val moveWindow: (Int, Int) -> Unit) : Vi
         }
         fill.color = theme.body
         canvas.drawPath(head, fill)
+        // Inner ear panels and soft cheek plates add depth without bitmap assets.
+        val earPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = theme.accent; alpha = 105 }
+        val leftEar = Path().apply { moveTo(cx-s*.325f, y-s*.31f); lineTo(cx-s*.19f, y-s*.235f); lineTo(cx-s*.285f, y-s*.13f); close() }
+        val rightEar = Path().apply { moveTo(cx+s*.325f, y-s*.31f); lineTo(cx+s*.19f, y-s*.235f); lineTo(cx+s*.285f, y-s*.13f); close() }
+        canvas.save()
+        canvas.rotate(-earFlick, cx-s*.27f, y-s*.25f)
+        canvas.drawPath(leftEar, earPaint)
+        canvas.restore()
+        canvas.save()
+        canvas.rotate(earFlick, cx+s*.27f, y-s*.25f)
+        canvas.drawPath(rightEar, earPaint)
+        canvas.restore()
         stroke.color = theme.outline
         stroke.strokeWidth = 3.5f
         canvas.drawPath(head, stroke)
@@ -83,8 +101,11 @@ class PetView(context: Context, private val moveWindow: (Int, Int) -> Unit) : Vi
         canvas.drawOval(RectF(cx+s*.07f, eyeY-eyeH, cx+s*.22f, eyeY+eyeH), fill)
         fill.color = theme.accent
         if (!blink) {
-            canvas.drawCircle(cx-s*.145f, eyeY, s*.027f, fill)
-            canvas.drawCircle(cx+s*.145f, eyeY, s*.027f, fill)
+            canvas.drawCircle(cx-s*.145f + gaze, eyeY, s*.027f, fill)
+            canvas.drawCircle(cx+s*.145f + gaze, eyeY, s*.027f, fill)
+            fill.color = android.graphics.Color.WHITE
+            canvas.drawCircle(cx-s*.17f + gaze, eyeY-s*.027f, s*.012f, fill)
+            canvas.drawCircle(cx+s*.12f + gaze, eyeY-s*.027f, s*.012f, fill)
         }
         stroke.color = theme.accent
         stroke.strokeWidth = 2.5f
@@ -98,6 +119,30 @@ class PetView(context: Context, private val moveWindow: (Int, Int) -> Unit) : Vi
             }
         }
         canvas.drawPath(mouth, stroke)
+        // Tiny nose, muzzle curves and whiskers make the face more readable at overlay size.
+        fill.color = theme.accent
+        val nose = Path().apply {
+            moveTo(cx-s*.035f, y+s*.105f)
+            quadTo(cx, y+s*.145f, cx+s*.035f, y+s*.105f)
+            quadTo(cx, y+s*.16f, cx-s*.035f, y+s*.105f)
+        }
+        canvas.drawPath(nose, fill)
+        stroke.color = theme.outline
+        stroke.alpha = 185
+        stroke.strokeWidth = 1.5f
+        for (side in listOf(-1f, 1f)) {
+            val startX = cx + side*s*.19f
+            val endX = cx + side*s*.34f
+            canvas.drawLine(startX, y+s*.12f, endX, y+s*.09f, stroke)
+            canvas.drawLine(startX, y+s*.16f, endX, y+s*.18f, stroke)
+        }
+        stroke.alpha = 255
+        // Cheek glow dots.
+        fill.color = theme.accent
+        fill.alpha = 85
+        canvas.drawOval(RectF(cx-s*.29f, y+s*.105f, cx-s*.23f, y+s*.15f), fill)
+        canvas.drawOval(RectF(cx+s*.23f, y+s*.105f, cx+s*.29f, y+s*.15f), fill)
+        fill.alpha = 255
 
         if (features.wardrobe) drawAccessory(canvas, cx, y, s)
         if (features.moodSystem) {
@@ -130,6 +175,40 @@ class PetView(context: Context, private val moveWindow: (Int, Int) -> Unit) : Vi
             canvas.drawText("THINK", cx-s*.39f, y+s*.04f, textPaint)
         }
         if (features.liveReactions) postInvalidateDelayed(45L)
+    }
+
+    private fun drawTail(canvas: Canvas, cx: Float, cy: Float, s: Float, now: Long) {
+        val swing = if (features.liveReactions && !dragging) sin(now / 620.0).toFloat() * s * .035f else 0f
+        val tail = Path().apply {
+            moveTo(cx+s*.25f, cy+s*.24f)
+            cubicTo(cx+s*.43f, cy+s*.12f+swing, cx+s*.48f, cy+s*.43f-swing, cx+s*.34f, cy+s*.39f)
+        }
+        stroke.color = theme.outline
+        stroke.strokeWidth = s*.075f
+        stroke.strokeCap = Paint.Cap.ROUND
+        canvas.drawPath(tail, stroke)
+        stroke.color = theme.accent
+        stroke.strokeWidth = s*.025f
+        canvas.drawPath(tail, stroke)
+        stroke.strokeCap = Paint.Cap.BUTT
+    }
+
+    private fun drawPaws(canvas: Canvas, cx: Float, cy: Float, s: Float) {
+        fill.color = theme.body
+        val pawY = cy+s*.285f
+        canvas.drawRoundRect(cx-s*.25f, pawY, cx-s*.04f, pawY+s*.12f, s*.06f, s*.06f, fill)
+        canvas.drawRoundRect(cx+s*.04f, pawY, cx+s*.25f, pawY+s*.12f, s*.06f, s*.06f, fill)
+        stroke.color = theme.outline
+        stroke.strokeWidth = 2f
+        canvas.drawRoundRect(cx-s*.25f, pawY, cx-s*.04f, pawY+s*.12f, s*.06f, s*.06f, stroke)
+        canvas.drawRoundRect(cx+s*.04f, pawY, cx+s*.25f, pawY+s*.12f, s*.06f, s*.06f, stroke)
+        stroke.color = theme.accent
+        stroke.strokeWidth = 1.2f
+        for (i in 0..2) {
+            val offset = (i-1)*s*.035f
+            canvas.drawLine(cx-s*.19f+offset, pawY+s*.075f, cx-s*.19f+offset, pawY+s*.105f, stroke)
+            canvas.drawLine(cx+s*.19f+offset, pawY+s*.075f, cx+s*.19f+offset, pawY+s*.105f, stroke)
+        }
     }
 
     private fun drawAccessory(canvas: Canvas, cx: Float, cy: Float, s: Float) {
