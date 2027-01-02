@@ -250,9 +250,13 @@ class MainActivity : Activity() {
         val modality = Spinner(this)
         modality.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Любые", "Текст", "Изображения", "Аудио", "Видео"))
         filters.addView(modality, LinearLayout.LayoutParams(-1, dp(48)))
+        filters.addView(text("Популярность за период", 12f, Color.rgb(190,205,225), true))
+        val popularityPeriod = Spinner(this)
+        popularityPeriod.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Не учитывать", "7 дней", "30 дней", "90 дней", "365 дней").map{tr(it)})
+        filters.addView(popularityPeriod, LinearLayout.LayoutParams(-1, dp(48)))
         filters.addView(text("Сортировка", 12f, Color.rgb(190,205,225), true))
         val sort = Spinner(this)
-        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст", "Популярность · 7 дней", "Популярность · 30 дней", "Популярность · 90 дней", "Популярность · 365 дней").map{tr(it)})
+        sort.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("По названию", "Сначала дешевле вход", "Сначала дешевле выход", "Сначала большой контекст").map{tr(it)})
         filters.addView(sort, LinearLayout.LayoutParams(-1, dp(48)))
         root.addView(filters)
         addGap(root, 8)
@@ -426,11 +430,12 @@ class MainActivity : Activity() {
                     (contextLimit <= 0L || m.optLong("context_length",0L) >= contextLimit) &&
                     (!freeOnly.isChecked || isFree)
             }.toMutableList()
-            when(sort.selectedItemPosition) {
+            if(popularityPeriod.selectedItemPosition > 0) {
+                filtered.sortByDescending { popularity[it.optString("id")] ?: 0L }
+            } else when(sort.selectedItemPosition) {
                 1 -> filtered.sortBy { price(it,"prompt") ?: Double.MAX_VALUE }
                 2 -> filtered.sortBy { price(it,"completion") ?: Double.MAX_VALUE }
                 3 -> filtered.sortByDescending { it.optLong("context_length",0L) }
-                in 4..7 -> filtered.sortByDescending { popularity[it.optString("id")] ?: 0L }
                 else -> filtered.sortBy { it.optString("name").lowercase() }
             }
             status.text = "Найдено: ${filtered.size} · В каталоге: ${models.size}"
@@ -482,11 +487,19 @@ class MainActivity : Activity() {
         }
         sort.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
+        }
+        popularityPeriod.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if(position in 4..7) {
-                    rankingStatus.text = "Загружаю популярность за ${intArrayOf(7,30,90,365)[position-4]} дней…"
-                    loadPopularity(position-4, rankingStatus, popularity, popularIds, models, ::render)
-                } else render()
+                if(position in 1..4) {
+                    rankingStatus.text = "Загружаю популярность за ${intArrayOf(7,30,90,365)[position-1]} дней…"
+                    loadPopularity(position-1, rankingStatus, popularity, popularIds, models, ::render)
+                } else {
+                    synchronized(popularity) { popularity.clear(); popularIds.clear() }
+                    rankingStatus.text = "Сортировка по популярности выключена."
+                    render()
+                }
             }
         }
         worker.execute {
@@ -562,6 +575,7 @@ class MainActivity : Activity() {
             done()
             return
         }
+        synchronized(totals) { totals.clear(); ids.clear() }
         worker.execute {
             try {
                 val days=intArrayOf(7,30,90,365)[periodIndex.coerceIn(0,3)]
@@ -576,9 +590,9 @@ class MainActivity : Activity() {
                     synchronized(totals){totals.clear();ids.clear();for(i in 0 until rows.length()){val row=rows.getJSONObject(i);val id=row.optString("model_permaslug");if(id!="other"){totals[id]=(totals[id]?:0L)+(row.optString("total_tokens").toLongOrNull()?:0L);ids.add(id)}}}
                     val meta=payload.optJSONObject("meta")
                     status.post{status.text="Источник OpenRouter Rankings · $days дней · до ${meta?.optString("end_date") ?: end} UTC. Учитываются модели, попавшие в ежедневный топ-50; популярность = токены, не качество.";done()}
-                } else status.post{status.text="Рейтинг недоступен: HTTP $code"}
+                } else status.post{status.text="Рейтинг недоступен: HTTP $code";done()}
                 conn.disconnect()
-            }catch(e:Exception){status.post{status.text="Ошибка рейтинга: ${e.message}"}}
+            }catch(e:Exception){status.post{status.text="Ошибка рейтинга: ${e.message}";done()}}
         }
     }
 
