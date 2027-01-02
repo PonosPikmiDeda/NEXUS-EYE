@@ -237,6 +237,10 @@ class MainActivity : Activity() {
             addGap(filters, 7); filters.addView(field, LinearLayout.LayoutParams(-1, dp(47)))
         }
         val popularOnly = CheckBox(this).apply { text=tr("Только популярные"); setTextColor(Color.WHITE); buttonTintList=android.content.res.ColorStateList.valueOf(Color.rgb(0,235,230)) }
+        val popularityPeriod = Spinner(this)
+        popularityPeriod.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("7 дней", "30 дней", "90 дней", "365 дней").map { tr(it) })
+        filters.addView(text("Период популярности",12f,Color.rgb(190,205,225),true))
+        filters.addView(popularityPeriod, LinearLayout.LayoutParams(-1, dp(46)))
         val freeOnly = CheckBox(this).apply {
             text = "Только бесплатные модели"; setTextColor(Color.WHITE)
             buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0,235,230))
@@ -287,7 +291,12 @@ class MainActivity : Activity() {
         root.addView(list)
         val models = mutableListOf<org.json.JSONObject>()
         val popularity=mutableMapOf<String,Long>(); val popularIds=mutableSetOf<String>()
+        val compareSelected = linkedMapOf<String, org.json.JSONObject>()
         val rankingStatus=text("Для рейтинга нужен подключённый OpenRouter с API-ключом.",11f,Color.rgb(165,180,205)); root.addView(rankingStatus)
+        val compareButton=button("Сравнить выбранные модели (0/4)", { showComparison(compareSelected.values.toList()) }, true)
+        root.addView(compareButton)
+        addGap(root,6)
+        root.addView(button("Объяснение суффиксов и источники оценок", { showModelReferenceGuide() }))
 
         fun price(m: org.json.JSONObject, key: String): Double? =
             m.optJSONObject("pricing")?.optString(key)?.toDoubleOrNull()?.times(1_000_000.0)
@@ -310,6 +319,13 @@ class MainActivity : Activity() {
             val supported = m.optJSONArray("supported_parameters")
             val toolSupport = supported?.toString()?.contains("tools") == true
             val free = (price(m,"prompt") ?: -1.0) == 0.0 && (price(m,"completion") ?: -1.0) == 0.0
+            val reviewText = buildString {
+                append("Профессиональный разбор характеристик: ")
+                append(if (context >= 128000L) "большой контекст удобен для длинных документов и многошаговых задач. " else "контекст стоит проверить на реальной длине ваших запросов. ")
+                append(if (toolSupport) "Заявлена поддержка инструментов — полезно для агентов и автоматизации. " else "Вызов инструментов в метаданных не заявлен. ")
+                append(if (input.contains("image")) "Есть визуальный ввод. " else "Модель ориентирована на текстовый ввод по опубликованным данным. ")
+                append(if (free) "Каталожная цена входа и выхода нулевая, но квоты и доступность могут меняться." else "Оцените полную стоимость на типичных запросах, включая длинные ответы.")
+            }
             val pros = mutableListOf<String>()
             val cons = mutableListOf<String>()
             if (context >= 128000L) pros.add("Большой контекст: до ${String.format(java.util.Locale.US, "%,d", context)} токенов по каталогу.")
@@ -333,6 +349,10 @@ class MainActivity : Activity() {
             details.addView(text(id,11f,Color.rgb(0,235,230))); addGap(details,10)
             details.addView(text("Описание",14f,Color.WHITE,true)); addGap(details,3)
             details.addView(text(description,13f,Color.rgb(205,214,232))); addGap(details,10)
+            details.addView(text("Профессиональный разбор характеристик",14f,Color.rgb(80,230,180),true))
+            details.addView(text(reviewText,12f,Color.rgb(205,214,232)))
+            details.addView(text("Это аналитический вывод по опубликованным характеристикам, не отзыв реального пользователя и не независимый лабораторный тест.",10f,Color.rgb(150,165,190)))
+            addGap(details,8)
             details.addView(text("Сильные стороны по данным каталога",14f,Color.rgb(80,230,180),true))
             pros.forEach { details.addView(text("＋ $it",12f,Color.rgb(190,220,210))) }
             addGap(details,8)
@@ -353,6 +373,23 @@ class MainActivity : Activity() {
             addGap(details,10)
             details.addView(button("Подробная страница модели ↗", {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://openrouter.ai/$id")))
+            }))
+            addGap(details,6)
+            addGap(details,8)
+            details.addView(text("Внешние оценки и отзывы",14f,Color.WHITE,true))
+            val sourceSpinner=Spinner(this)
+            sourceSpinner.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Artificial Analysis · тесты, скорость и цена","Arena · слепые оценки людей","LiveBench · обновляемые тесты","Hugging Face · карточка и обсуждения","Reddit · обсуждения пользователей"))
+            details.addView(sourceSpinner,LinearLayout.LayoutParams(-1,dp(48)))
+            details.addView(button("Открыть выбранный источник ↗", {
+                val query=java.net.URLEncoder.encode(name+" "+id,"UTF-8")
+                val url=when(sourceSpinner.selectedItemPosition){
+                    0 -> "https://artificialanalysis.ai/models"
+                    1 -> "https://arena.ai/leaderboard"
+                    2 -> "https://livebench.ai/"
+                    3 -> "https://huggingface.co/models?search="+java.net.URLEncoder.encode(id.substringBefore('/'),"UTF-8")
+                    else -> "https://www.reddit.com/search/?q="+query
+                }
+                startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))
             }))
             addGap(details,6)
             details.addView(button("Документация по лимитам ↗", {
@@ -408,6 +445,16 @@ class MainActivity : Activity() {
                 val arch = m.optJSONObject("architecture")
                 val tools = m.optJSONArray("supported_parameters")?.toString()?.contains("tools") == true
                 val modelCard = card()
+                val compareCheck=CheckBox(this).apply {
+                    text="Добавить в сравнение"; setTextColor(Color.rgb(175,190,212))
+                    isChecked=compareSelected.containsKey(id)
+                    buttonTintList=android.content.res.ColorStateList.valueOf(Color.rgb(0,235,230))
+                    setOnCheckedChangeListener { _, checked ->
+                        if(checked && compareSelected.size>=4){isChecked=false;Toast.makeText(this@MainActivity,"Можно сравнить максимум 4 модели.",Toast.LENGTH_SHORT).show()}
+                        else {if(checked) compareSelected[id]=m else compareSelected.remove(id);compareButtonTextUpdate(compareButton,compareSelected.size)}
+                    }
+                }
+                modelCard.addView(compareCheck)
                 modelCard.addView(text(name,16f,Color.WHITE,true)); addGap(modelCard,3)
                 modelCard.addView(text(id,11f,Color.rgb(0,235,230))); addGap(modelCard,6)
                 modelCard.addView(text("Вход: ${money(price(m,"prompt"))} / 1M   ·   Выход: ${money(price(m,"completion"))} / 1M",12f,Color.rgb(205,214,232)))
@@ -431,6 +478,12 @@ class MainActivity : Activity() {
         search.addTextChangedListener(watcher)
         listOf(maxInput,maxOutput,minContext).forEach { it.addTextChangedListener(watcher) }
         freeOnly.setOnCheckedChangeListener { _, _ -> render() }
+        popularityPeriod.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){
+                if(models.isNotEmpty()) loadPopularity(popularityPeriod.selectedItemPosition, rankingStatus, popularity, popularIds, models, ::render)
+            }
+        }
         popularOnly.setOnCheckedChangeListener { _, _ -> render() }
         special.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener { override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}; override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){render()} }
         modality.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -446,11 +499,27 @@ class MainActivity : Activity() {
                 val cfg=AiConnection.read(this)
                 if(cfg!=null && cfg.name.startsWith("OpenRouter") && cfg.key.isNotBlank()) try {
                     val cal=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")); cal.add(java.util.Calendar.DAY_OF_YEAR,-1)
-                    val fmt=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}; val end=fmt.format(cal.time); cal.add(java.util.Calendar.DAY_OF_YEAR,-6); val start=fmt.format(cal.time)
+                    val fmt=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}
+                    val end=fmt.format(cal.time); cal.add(java.util.Calendar.DAY_OF_YEAR,-364); val start=fmt.format(cal.time)
                     val rc=java.net.URL("https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=$start&end_date=$end").openConnection() as java.net.HttpURLConnection
-                    rc.setRequestProperty("Authorization","Bearer ${cfg.key}"); rc.connectTimeout=15000; rc.readTimeout=25000
+                    rc.setRequestProperty("Authorization","Bearer ${cfg.key}"); rc.connectTimeout=20000; rc.readTimeout=60000
                     val code=rc.responseCode
-                    if(code in 200..299){val rows=org.json.JSONObject(rc.inputStream.bufferedReader().use{it.readText()}).optJSONArray("data")?:org.json.JSONArray();for(i in 0 until rows.length()){val row=rows.getJSONObject(i);val id=row.optString("model_permaslug");if(id!="other"){popularity[id]=(popularity[id]?:0L)+(row.optString("total_tokens").toLongOrNull()?:0L);popularIds.add(id)}};rankingStatus.post{rankingStatus.text="Рейтинг по объёму токенов OpenRouter за последние 7 завершённых дней; это не оценка качества."}} else rankingStatus.post{rankingStatus.text="Рейтинг недоступен (HTTP $code). Проверь API-ключ."};rc.disconnect()
+                    if(code in 200..299){
+                        val payload=org.json.JSONObject(rc.inputStream.bufferedReader().use{it.readText()})
+                        val rows=payload.optJSONArray("data")?:org.json.JSONArray()
+                        val periodDays=intArrayOf(7,30,90,365)[popularityPeriod.selectedItemPosition.coerceIn(0,3)]
+                        val cutoff=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}.format(java.util.Date(System.currentTimeMillis()-periodDays.toLong()*86400000L))
+                        for(i in 0 until rows.length()){
+                            val row=rows.getJSONObject(i); val modelId=row.optString("model_permaslug")
+                            if(modelId!="other" && row.optString("date")>=cutoff){
+                                popularity[modelId]=(popularity[modelId]?:0L)+(row.optString("total_tokens").toLongOrNull()?:0L)
+                                popularIds.add(modelId)
+                            }
+                        }
+                        val meta=payload.optJSONObject("meta")
+                        rankingStatus.post{rankingStatus.text="Источник: OpenRouter Rankings · период $periodDays дней · данные до ${meta?.optString("end_date") ?: end} UTC. Рейтинг отражает токены, а не качество; API публикует топ-50 моделей в день."}
+                    } else rankingStatus.post{rankingStatus.text="Рейтинг недоступен (HTTP $code). Проверь API-ключ OpenRouter."}
+                    rc.disconnect()
                 } catch(e:Exception){rankingStatus.post{rankingStatus.text="Не удалось загрузить популярность: ${e.message}"}}
                 val connection = java.net.URL("https://openrouter.ai/api/v1/models?output_modalities=all&limit=1000").openConnection() as java.net.HttpURLConnection
                 connection.connectTimeout = 20000; connection.readTimeout = 45000
@@ -466,7 +535,80 @@ class MainActivity : Activity() {
         addGap(root,12)
         root.addView(button("← Назад", { showProviders() }))
     }
-        private fun showChat() {
+        private fun compareButtonTextUpdate(button: TextView, count: Int) { button.text=tr("Сравнить выбранные модели")+" ($count/4)" }
+
+    private fun showComparison(selected: List<org.json.JSONObject>) {
+        if(selected.size<2){AlertDialog.Builder(this).setMessage("Выбери минимум две модели, максимум четыре.").setPositiveButton("ОК",null).show();return}
+        base("Сравнение моделей","Сопоставление опубликованных характеристик OpenRouter. Значения скорости и качества не выдумываются.")
+        val columns=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        fun line(label:String, value:(org.json.JSONObject)->String){
+            val row=card(); row.addView(text(label,13f,Color.rgb(0,235,230),true))
+            selected.forEach{m->row.addView(text(m.optString("name",m.optString("id")),12f,Color.WHITE,true));row.addView(text(value(m),12f,Color.rgb(195,207,225)))}
+            columns.addView(row)
+        }
+        line("ID"){it.optString("id")}
+        line("Контекст"){it.optLong("context_length").toString()+" токенов"}
+        line("Цена входа / 1M"){it.optJSONObject("pricing")?.optString("prompt")?.toDoubleOrNull()?.times(1_000_000)?.let{v->String.format(java.util.Locale.US,"%.4f $",v)}?:"нет данных"}
+        line("Цена выхода / 1M"){it.optJSONObject("pricing")?.optString("completion")?.toDoubleOrNull()?.times(1_000_000)?.let{v->String.format(java.util.Locale.US,"%.4f $",v)}?:"нет данных"}
+        line("Форматы ввода"){it.optJSONObject("architecture")?.optJSONArray("input_modalities")?.toString()?:"—"}
+        line("Форматы вывода"){it.optJSONObject("architecture")?.optJSONArray("output_modalities")?.toString()?:"—"}
+        line("Инструменты"){if(it.optJSONArray("supported_parameters")?.toString()?.contains("tools")==true)"Заявлены" else "Не указаны"}
+        line("Макс. выход"){it.optJSONObject("top_provider")?.optLong("max_completion_tokens")?.takeIf{n->n>0}?.toString()?:"Не указан"}
+        root.addView(columns)
+        root.addView(button("Открыть источник OpenRouter ↗",{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://openrouter.ai/models")))}))
+        addGap(root,8);root.addView(button("← К каталогу",{showModelCatalog()}))
+    }
+
+    private fun showModelReferenceGuide() {
+        base("Суффиксы и источники","Объяснения относятся к OpenRouter. Не каждый суффикс доступен у каждой модели.")
+        val c=card()
+        val entries=listOf(
+            ":free — бесплатный вариант с отдельными квотами и провайдерами." ,
+            ":batch — отдельная пакетная асинхронная обработка; нужен Batch API, не обычный чат." ,
+            ":nitro — приоритет более высокой пропускной способности; может подключать более дорогие priority endpoints." ,
+            ":floor — приоритет минимальной цены; flex endpoints могут отвечать медленнее." ,
+            ":exacto — приоритет провайдеров с лучшими сигналами надёжности вызова инструментов." ,
+            ":thinking — устаревший вариант; используй параметр reasoning, если модель его поддерживает." ,
+            ":extended — устаревший вариант; сейчас в каталоге не предлагается." ,
+            ":online — устаревший вариант; вместо него используется инструмент openrouter:web_search."
+        )
+        entries.forEach{c.addView(text(it,12f,Color.rgb(205,214,232)));addGap(c,7)}
+        root.addView(c)
+        root.addView(button("Официально: все варианты ↗",{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://openrouter.ai/docs/guides/routing/model-variants/overview")))}))
+        root.addView(button("Официально: Batch API ↗",{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://openrouter.ai/docs/batch-quickstart")))}))
+        root.addView(button("OpenRouter Rankings ↗",{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://openrouter.ai/rankings")))}))
+        root.addView(button("Artificial Analysis ↗",{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://artificialanalysis.ai/")))}))
+        root.addView(button("Arena ↗",{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://arena.ai/leaderboard")))}))
+        root.addView(button("LiveBench ↗",{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://livebench.ai/")))}))
+        root.addView(button("Hugging Face ↗",{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://huggingface.co/models")))}))
+        root.addView(button("← Назад",{showModelCatalog()}))
+    }
+
+    private fun loadPopularity(periodIndex:Int, status:TextView, totals:MutableMap<String,Long>, ids:MutableSet<String>, models:List<org.json.JSONObject>, done:()->Unit) {
+        // Rankings are refreshed when the selected period changes. The endpoint exposes only the daily top 50.
+        val cfg=AiConnection.read(this) ?: return
+        if(!cfg.name.startsWith("OpenRouter") || cfg.key.isBlank()) return
+        worker.execute {
+            try {
+                val days=intArrayOf(7,30,90,365)[periodIndex.coerceIn(0,3)]
+                val endCal=java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));endCal.add(java.util.Calendar.DAY_OF_YEAR,-1)
+                val fmt=java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}
+                val end=fmt.format(endCal.time);endCal.add(java.util.Calendar.DAY_OF_YEAR,-(days-1));val start=fmt.format(endCal.time)
+                val conn=java.net.URL("https://openrouter.ai/api/v1/datasets/rankings-daily?start_date=$start&end_date=$end").openConnection() as java.net.HttpURLConnection
+                conn.setRequestProperty("Authorization","Bearer ${cfg.key}");conn.connectTimeout=15000;conn.readTimeout=60000
+                val code=conn.responseCode
+                if(code in 200..299){
+                    val payload=org.json.JSONObject(conn.inputStream.bufferedReader().use{it.readText()});val rows=payload.optJSONArray("data")?:org.json.JSONArray()
+                    synchronized(totals){totals.clear();ids.clear();for(i in 0 until rows.length()){val row=rows.getJSONObject(i);val id=row.optString("model_permaslug");if(id!="other"){totals[id]=(totals[id]?:0L)+(row.optString("total_tokens").toLongOrNull()?:0L);ids.add(id)}}}
+                    val meta=payload.optJSONObject("meta")
+                    status.post{status.text="Источник OpenRouter Rankings · $days дней · до ${meta?.optString("end_date") ?: end} UTC. Учитываются модели, попавшие в ежедневный топ-50; популярность = токены, не качество.";done()}
+                } else status.post{status.text="Рейтинг недоступен: HTTP $code"}
+                conn.disconnect()
+            }catch(e:Exception){status.post{status.text="Ошибка рейтинга: ${e.message}"}}
+        }
+    }
+
+    private fun showChat() {
         base("NEXUS · AI chat", "Сообщения отправляются выбранному API-провайдеру.")
         val config = AiConnection.read(this)
         if(config == null) {
