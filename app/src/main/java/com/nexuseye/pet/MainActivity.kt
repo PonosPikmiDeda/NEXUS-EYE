@@ -169,15 +169,15 @@ class MainActivity : Activity() {
             root.addView(when(i){0->endpoint;1->model;else->key}, LinearLayout.LayoutParams(-1, dp(52)))
             addGap(root,12)
         }
-        val info = text("Ключ хранится в зашифрованном виде Android Keystore. Выбранная модель и её тариф отображаются в каталоге.", 12f, Color.rgb(170,185,205))
+        val info = text(if(p.name == "Свой сервер") "Endpoint — базовый адрес API, обычно заканчивается на /v1. Модель — точный ID, который знает сервер. API-ключ — пароль доступа; оставь пустым, если авторизация не нужна. Запрос отправляется на /chat/completions." else "Endpoint — адрес API провайдера. Модель — её точный ID. API-ключ — секрет для доступа и хранится зашифрованным Android Keystore.", 12f, Color.rgb(170,185,205))
         root.addView(info)
         addGap(root,16)
         root.addView(button("Сохранить подключение", {
             val e=endpoint.text.toString().trim().trimEnd('/')
             val m=model.text.toString().trim()
             val k=key.text.toString()
-            if(e.isBlank() || m.isBlank() || k.isBlank()) {
-                info.text="Заполни endpoint, модель и API-ключ."
+            if(e.isBlank() || m.isBlank() || (k.isBlank() && p.name != "Свой сервер")) {
+                info.text=if(p.name == "Свой сервер") "Заполни адрес сервера и ID модели. API-ключ можно оставить пустым, если сервер не требует авторизацию." else "Заполни endpoint, модель и API-ключ."
             } else {
                 val paid = p.name.startsWith("OpenRouter") && m != "openrouter/free" && !m.endsWith(":free")
                 val saveConfig: (Boolean) -> Unit = { approved ->
